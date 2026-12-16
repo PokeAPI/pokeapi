@@ -1,0 +1,2 @@
+id,trainer_id,version_group_id,ingame_id,name_override,trainer_class,gender_id,sprite_id,context,rematch_index,variant_group,variant_label,battle_mode,money,money_is_derived,money_rate,ai,ai_flags_raw,location_area_id,placement
+1,1,5,TRAINER_BRAWLY_1,,gym_leader,2,,gym_leader,0,,,single,1800,0,,{},,433,

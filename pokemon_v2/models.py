@@ -221,6 +221,13 @@ __all__: tuple[str, ...] = (
     "SuperContestCombo",
     "SuperContestEffect",
     "SuperContestEffectFlavorText",
+    "Trainer",
+    "TrainerBattle",
+    "TrainerBattleItem",
+    "TrainerBattleVersion",
+    "TrainerName",
+    "TrainerTeamMember",
+    "TrainerTeamMemberMove",
     "Type",
     "TypeEfficacy",
     "TypeEfficacyPast",
@@ -2251,3 +2258,72 @@ class PokemonSprites(HasPokemon):
 
 class PokemonCries(HasPokemon):
     cries: models.JSONField[Any] = models.JSONField()
+
+
+####################
+#  TRAINER MODELS  #
+####################
+
+
+class Trainer(HasName):
+    pass
+
+
+class TrainerName(IsName):
+    trainer = models.ForeignKey(Trainer, related_name="names", on_delete=models.CASCADE)
+
+
+class TrainerBattle(HasVersionGroup, HasLocationArea, HasGender):
+    trainer = models.ForeignKey(Trainer, related_name="battles", on_delete=models.CASCADE)
+
+    ingame_id = models.CharField(max_length=100)
+    name_override = models.CharField(max_length=200, blank=True, default="")
+
+    trainer_class = models.CharField(max_length=100)
+    sprite_id = models.CharField(max_length=100, blank=True, default="")
+    context = models.CharField(max_length=100)
+    rematch_index = models.PositiveSmallIntegerField(default=0)
+    variant_group = models.CharField(max_length=100, blank=True, default="")
+    variant_label = models.CharField(max_length=100, blank=True, default="")
+    battle_mode = models.CharField(max_length=100, default="single")
+    money = models.PositiveIntegerField(blank=True, null=True, validators=[MaxValueValidator(2147483647)])
+    money_is_derived = models.BooleanField(default=False)
+    money_rate = models.PositiveSmallIntegerField(blank=True, null=True)
+    ai: models.JSONField[Any] = models.JSONField(default=dict)
+    ai_flags_raw: models.JSONField[Any] = models.JSONField(blank=True, null=True)
+    placement: models.JSONField[Any] = models.JSONField(blank=True, null=True)
+
+
+class TrainerBattleVersion(HasVersion):
+    battle = models.ForeignKey(TrainerBattle, related_name="versions", on_delete=models.CASCADE)
+
+
+class TrainerBattleItem(HasItem):
+    battle = models.ForeignKey(TrainerBattle, related_name="items", on_delete=models.CASCADE)
+    slot = models.PositiveSmallIntegerField(validators=[MinValueValidator(1), MaxValueValidator(4)])
+
+    class Meta:
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            models.UniqueConstraint(fields=["battle", "slot"], name="unique_trainer_battle_item_slot")
+        ]
+
+
+class TrainerTeamMember(HasPokemon, HasPokemonForm, HasAbility, HasItem, HasNature, HasGender):
+    battle = models.ForeignKey(TrainerBattle, related_name="team", on_delete=models.CASCADE)
+    slot = models.PositiveSmallIntegerField(validators=[MinValueValidator(1)])
+    level = models.PositiveSmallIntegerField(validators=[MinValueValidator(1), MaxValueValidator(100)])
+    moves_explicit = models.BooleanField(default=False)
+    ability_slot = models.PositiveSmallIntegerField(blank=True, null=True)
+    iv_scale = models.PositiveSmallIntegerField(blank=True, null=True)
+    ivs: models.JSONField[Any] = models.JSONField(blank=True, null=True)
+    evs: models.JSONField[Any] = models.JSONField(blank=True, null=True)
+
+    class Meta:
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            models.UniqueConstraint(fields=["battle", "slot"], name="unique_trainer_team_member_slot")
+        ]
+
+
+class TrainerTeamMemberMove(HasMove):
+    team_member = models.ForeignKey(TrainerTeamMember, related_name="moves", on_delete=models.CASCADE)
+    order = models.PositiveSmallIntegerField(validators=[MinValueValidator(1), MaxValueValidator(4)])

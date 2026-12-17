@@ -11,6 +11,7 @@
 #  wipe it and rewrite each row using the data found in data/v2/csv.
 
 
+import json
 import re
 from collections.abc import Iterator
 from contextlib import closing
@@ -180,6 +181,13 @@ from pokemon_v2.models import (
     SuperContestCombo,
     SuperContestEffect,
     SuperContestEffectFlavorText,
+    Trainer,
+    TrainerBattle,
+    TrainerBattleItem,
+    TrainerBattleVersion,
+    TrainerName,
+    TrainerTeamMember,
+    TrainerTeamMemberMove,
     Type,
     TypeEfficacy,
     TypeEfficacyPast,
@@ -1717,6 +1725,102 @@ def _build_pal_parks() -> None:
     build_generic((PalPark,), "pal_park.csv", pal_parks_from_rows)
 
 
+def _int_or_none(value: str) -> int | None:
+    return int(value) if value != "" else None
+
+
+def _json_or_none(value: str) -> object:
+    return json.loads(value) if value != "" else None
+
+
+def _stat_spread_or_none(value: str) -> dict[str, int] | None:
+    spread = _json_or_none(value)
+    if spread is None:
+        return None
+    if not isinstance(spread, dict):
+        raise TypeError(f"stat spread must be a JSON object, got {value}")
+    result: dict[str, int] = {}
+    for stat, amount in spread.items():
+        if not isinstance(amount, int):
+            raise TypeError(f"stat spread values must be integers, got {value}")
+        result[str(stat)] = amount
+    return result
+
+
+def _build_trainers() -> None:
+    def trainers_from_rows(info: list[str]) -> Iterator[Trainer]:
+        yield Trainer(id=int(info[0]), name=info[1])
+
+    build_generic((Trainer,), "trainers.csv", trainers_from_rows)
+
+    def trainer_names_from_rows(info: list[str]) -> Iterator[TrainerName]:
+        yield TrainerName(trainer_id=int(info[0]), language_id=int(info[1]), name=info[2])
+
+    build_generic((TrainerName,), "trainer_names.csv", trainer_names_from_rows)
+
+    def trainer_battles_from_rows(info: list[str]) -> Iterator[TrainerBattle]:
+        yield TrainerBattle(
+            id=int(info[0]),
+            trainer_id=int(info[1]),
+            version_group_id=int(info[2]),
+            ingame_id=info[3],
+            name_override=info[4],
+            trainer_class=info[5],
+            gender_id=_int_or_none(info[6]),
+            sprite_id=info[7],
+            context=info[8],
+            rematch_index=int(info[9]),
+            variant_group=info[10],
+            variant_label=info[11],
+            battle_mode=info[12],
+            money=_int_or_none(info[13]),
+            money_is_derived=bool(int(info[14])),
+            money_rate=_int_or_none(info[15]),
+            ai=_json_or_none(info[16]) or {},
+            ai_flags_raw=_json_or_none(info[17]),
+            location_area_id=_int_or_none(info[18]),
+            placement=_json_or_none(info[19]),
+        )
+
+    build_generic((TrainerBattle,), "trainer_battles.csv", trainer_battles_from_rows)
+
+    def trainer_battle_versions_from_rows(info: list[str]) -> Iterator[TrainerBattleVersion]:
+        yield TrainerBattleVersion(battle_id=int(info[0]), version_id=int(info[1]))
+
+    build_generic((TrainerBattleVersion,), "trainer_battle_versions.csv", trainer_battle_versions_from_rows)
+
+    def trainer_battle_items_from_rows(info: list[str]) -> Iterator[TrainerBattleItem]:
+        yield TrainerBattleItem(battle_id=int(info[0]), slot=int(info[1]), item_id=int(info[2]))
+
+    build_generic((TrainerBattleItem,), "trainer_battle_items.csv", trainer_battle_items_from_rows)
+
+    def trainer_team_members_from_rows(info: list[str]) -> Iterator[TrainerTeamMember]:
+        yield TrainerTeamMember(
+            id=int(info[0]),
+            battle_id=int(info[1]),
+            slot=int(info[2]),
+            pokemon_id=int(info[3]),
+            pokemon_form_id=_int_or_none(info[4]),
+            level=int(info[5]),
+            moves_explicit=bool(int(info[6])),
+            item_id=_int_or_none(info[7]),
+            ability_slot=_int_or_none(info[8]),
+            ability_id=_int_or_none(info[9]),
+            nature_id=_int_or_none(info[10]),
+            gender_id=_int_or_none(info[11]),
+            iv_scale=_int_or_none(info[12]),
+            ivs=_stat_spread_or_none(info[13]),
+            evs=_stat_spread_or_none(info[14]),
+        )
+
+    build_generic((TrainerTeamMember,), "trainer_team_members.csv", trainer_team_members_from_rows)
+
+    def trainer_team_member_moves_from_rows(info: list[str]) -> Iterator[TrainerTeamMemberMove]:
+        yield TrainerTeamMemberMove(team_member_id=int(info[0]), order=int(info[1]), move_id=int(info[2]))
+
+    build_generic((TrainerTeamMemberMove,), "trainer_team_member_moves.csv", trainer_team_member_moves_from_rows)
+
+
 def build_all() -> None:
     _build_languages()
     _build_regions()
@@ -1743,6 +1847,7 @@ def build_all() -> None:
     _build_pokemons()
     _build_encounters()
     _build_pal_parks()
+    _build_trainers()
 
 
 if __name__ == "__main__":

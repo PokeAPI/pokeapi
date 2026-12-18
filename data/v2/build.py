@@ -1373,19 +1373,21 @@ def _build_pokemons() -> None:
 
     build_generic((PokemonDexNumber,), "pokemon_dex_numbers.csv", pokemon_dex_numbers_from_rows)
 
-    def pokemon_dex_number_varieties_from_rows(info: list[str]) -> Iterator[PokemonDexNumberVariety]:
-        dex_number = PokemonDexNumber.objects.get(
-            pokedex_id=int(info[0]),
-            pokedex_number=int(info[1]),
-        )
+    dex_number_ids = {
+        (pokedex_id, pokedex_number): pk
+        for pk, pokedex_id, pokedex_number in PokemonDexNumber.objects.values_list("pk", "pokedex_id", "pokedex_number")
+    }
 
+    def pokemon_dex_number_varieties_from_rows(info: list[str]) -> Iterator[PokemonDexNumberVariety]:
         yield PokemonDexNumberVariety(
-            pokemon_dex_number_id=dex_number.id,
+            pokemon_dex_number_id=dex_number_ids[int(info[0]), int(info[1])],
             pokemon_id=int(info[2]),
             order=int(info[3]),
         )
 
-    build_generic((PokemonDexNumberVariety,), "pokemon_dex_number_varieties.csv", pokemon_dex_number_varieties_from_rows)
+    build_generic(
+        (PokemonDexNumberVariety,), "pokemon_dex_number_varieties.csv", pokemon_dex_number_varieties_from_rows
+    )
 
     def pokemon_egg_groups_from_rows(info: list[str]) -> Iterator[PokemonEggGroup]:
         yield PokemonEggGroup(pokemon_species_id=int(info[0]), egg_group_id=int(info[1]))

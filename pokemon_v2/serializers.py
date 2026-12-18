@@ -5348,6 +5348,7 @@ class PokedexDetailSerializer(serializers.ModelSerializer[Pokedex]):
         entries = (
             PokemonDexNumber.objects.filter(pokedex=obj)
             .select_related("pokemon_species")
+            .prefetch_related("pokemondexnumbervariety__pokemon")
             .order_by("pokedex_number", "pokemon_species_id", "pk")
         )
         return cast(

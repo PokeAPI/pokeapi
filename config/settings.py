@@ -217,7 +217,7 @@ SPECTACULAR_SETTINGS: SpectacularSettings = {
 
         ## Where do I start?
 
-        We have awesome [documentation](https://pokeapi.co/docs/v2) on how to use this API. It takes minutes to get started.
+        We have awesome [documentation](https://pokeapi.co/v2/) on how to use this API. It takes minutes to get started.
 
         This API will always be publicly available and will never require any extensive setup process to consume.
 
@@ -226,7 +226,7 @@ SPECTACULAR_SETTINGS: SpectacularSettings = {
     ).strip(),
     "SORT_OPERATIONS": False,
     "SERVERS": [{"url": "https://pokeapi.co"}],
-    "EXTERNAL_DOCS": {"url": "https://pokeapi.co/docs/v2"},
+    "EXTERNAL_DOCS": {"url": "https://pokeapi.co/v2/"},
     "VERSION": "2.10.0",
     "SERVE_INCLUDE_SCHEMA": False,
     "AUTHENTICATION_WHITELIST": [],

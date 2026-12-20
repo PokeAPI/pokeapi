@@ -13,7 +13,7 @@ info:
 
     ## Where do I start?
 
-    We have awesome [documentation](https://pokeapi.co/docs/v2) on how to use this API. It takes minutes to get started.
+    We have awesome [documentation](https://pokeapi.co/v2/) on how to use this API. It takes minutes to get started.
 
     This API will always be publicly available and will never require any extensive setup process to consume.
 
@@ -10453,5 +10453,5 @@ tags:
     url: https://bulbapedia.bulbagarden.net/wiki/Pok%C3%A9mon_games
 - name: utility
 externalDocs:
-  url: https://pokeapi.co/docs/v2
+  url: https://pokeapi.co/v2/
 security: []

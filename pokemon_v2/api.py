@@ -183,7 +183,7 @@ class NameOrIdRetrieval(viewsets.GenericViewSet[Any]):
 
 q_query_string_parameter = OpenApiParameter(
     name="q",
-    description="> Only available locally and not at [pokeapi.co](https://pokeapi.co/docs/v2)\nCase-insensitive query applied on the `name` property. ",
+    description="> Only available locally and not at [pokeapi.co](https://pokeapi.co/v2/)\nCase-insensitive query applied on the `name` property. ",
     location=OpenApiParameter.QUERY,
     type=OpenApiTypes.STR,
 )

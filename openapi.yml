@@ -875,7 +875,7 @@ paths:
         them based on the Pokémon they include. In each generation, a new set of Pokémon,
         Moves, Abilities and Types that did not exist in the previous generation are
         released.
-      summary: List genrations
+      summary: List generations
       parameters:
       - name: limit
         required: false
@@ -911,7 +911,7 @@ paths:
         them based on the Pokémon they include. In each generation, a new set of Pokémon,
         Moves, Abilities and Types that did not exist in the previous generation are
         released.
-      summary: Get genration
+      summary: Get generation
       parameters:
       - in: path
         name: id
@@ -2425,7 +2425,7 @@ paths:
       operationId: pokemon_habitat_list
       description: Habitats are generally different terrain Pokémon can be found in
         but can also be areas designated for rare or legendary Pokémon.
-      summary: List pokemom habitas
+      summary: List pokemon habitats
       parameters:
       - name: limit
         required: false
@@ -2459,7 +2459,7 @@ paths:
       operationId: pokemon_habitat_retrieve
       description: Habitats are generally different terrain Pokémon can be found in
         but can also be areas designated for rare or legendary Pokémon.
-      summary: Get pokemom habita
+      summary: Get pokemon habitat
       parameters:
       - in: path
         name: id
@@ -2836,6 +2836,67 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SuperContestEffectDetail'
+          description: ''
+  /api/v2/trainer/:
+    get:
+      operationId: trainer_list
+      description: Trainers that the player can battle. Each trainer lists its battles
+        grouped by version group, including the trainer's team, items, AI and prize
+        money for each battle.
+      summary: List trainers
+      parameters:
+      - name: limit
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: The initial index from which to return the results.
+        schema:
+          type: integer
+      - in: query
+        name: q
+        schema:
+          type: string
+        description: "> Only available locally and not at [pokeapi.co](https://pokeapi.co/docs/v2)\nCase-insensitive
+          query applied on the `name` property. "
+      tags:
+      - pokemon
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedTrainerSummaryList'
+          description: ''
+  /api/v2/trainer/{id}/:
+    get:
+      operationId: trainer_retrieve
+      description: Trainers that the player can battle. Each trainer lists its battles
+        grouped by version group, including the trainer's team, items, AI and prize
+        money for each battle.
+      summary: Get trainer
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        description: This parameter can be a string or an integer.
+        required: true
+        examples:
+          '1':
+            value: '1'
+      tags:
+      - pokemon
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrainerDetail'
           description: ''
   /api/v2/type/:
     get:
@@ -3500,7 +3561,7 @@ components:
             type: integer
           readOnly: true
           description: The possible values of the highest stat that would result in
-            a Pokémon recieving this characteristic when divided by 5.
+            a Pokémon receiving this characteristic when divided by 5.
         highest_stat:
           allOf:
           - $ref: '#/components/schemas/StatSummary'
@@ -4286,7 +4347,7 @@ components:
         main_region:
           allOf:
           - $ref: '#/components/schemas/RegionSummary'
-          description: The main region travelled in this generation.
+          description: The main region traveled in this generation.
         moves:
           type: array
           items:
@@ -4398,7 +4459,7 @@ components:
           items:
             $ref: '#/components/schemas/Experience'
           readOnly: true
-          description: A list of levels and the amount of experienced needed to atain
+          description: A list of levels and the amount of experienced needed to attain
             them based on this growth rate.
         pokemon_species:
           type: array
@@ -4619,7 +4680,7 @@ components:
           items:
             $ref: '#/components/schemas/ItemGameIndex'
           readOnly: true
-          description: A list of game indices relevent to this item by generation.
+          description: A list of game indices relevant to this item by generation.
         prices:
           type: array
           items:
@@ -4781,7 +4842,7 @@ components:
         generation:
           allOf:
           - $ref: '#/components/schemas/GenerationSummary'
-          description: The generation relevent to this game index.
+          description: The generation relevant to this game index.
       required:
       - game_index
       - generation
@@ -5196,7 +5257,7 @@ components:
           items:
             $ref: '#/components/schemas/LocationGameIndex'
           readOnly: true
-          description: A list of game indices relevent to this location by generation.
+          description: A list of game indices relevant to this location by generation.
         areas:
           type: array
           items:
@@ -5221,7 +5282,7 @@ components:
         generation:
           allOf:
           - $ref: '#/components/schemas/GenerationSummary'
-          description: The generation relevent to this game index.
+          description: The generation relevant to this game index.
       required:
       - game_index
       - generation
@@ -7745,6 +7806,37 @@ components:
           items:
             $ref: '#/components/schemas/SuperContestEffectSummary'
           description: A list of API resources on this page.
+    PaginatedTrainerSummaryList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 100
+          description: The total number of resources available from this API.
+        next:
+          type:
+          - string
+          - 'null'
+          format: uri
+          description: The URL for the next page in the list, or null if there is
+            no next page.
+          example: https://pokeapi.co/api/v2/trainer/?offset=40&limit=20
+        previous:
+          type:
+          - string
+          - 'null'
+          format: uri
+          description: The URL for the previous page in the list, or null if there
+            is no previous page.
+          example: https://pokeapi.co/api/v2/trainer/?offset=0&limit=20
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/TrainerSummary'
+          description: A list of API resources on this page.
     PaginatedTypeSummaryList:
       type: object
       required:
@@ -8304,7 +8396,7 @@ components:
           items:
             $ref: '#/components/schemas/PokemonGameIndex'
           readOnly: true
-          description: A list of game indices relevent to Pokémon item by generation.
+          description: A list of game indices relevant to Pokémon item by generation.
         held_items:
           type: array
           items:
@@ -8950,7 +9042,7 @@ components:
         version:
           allOf:
           - $ref: '#/components/schemas/VersionSummary'
-          description: The version relevent to this game index.
+          description: The version relevant to this game index.
       required:
       - game_index
       - version
@@ -10048,6 +10140,382 @@ components:
           description: The URL of the referenced resource.
       required:
       - url
+    TrainerAI:
+      type: object
+      properties:
+        basic:
+          type: boolean
+          readOnly: true
+          default: false
+        strong:
+          type: boolean
+          readOnly: true
+          default: false
+        expert:
+          type: boolean
+          readOnly: true
+          default: false
+        double:
+          type: boolean
+          readOnly: true
+          default: false
+        use_item:
+          type: boolean
+          readOnly: true
+          default: false
+        switch:
+          type: boolean
+          readOnly: true
+          default: false
+        weak:
+          type: boolean
+          readOnly: true
+          default: false
+        raid:
+          type: boolean
+          readOnly: true
+          default: false
+        heal_before:
+          type: boolean
+          readOnly: true
+          default: false
+      required:
+      - basic
+      - double
+      - expert
+      - heal_before
+      - raid
+      - strong
+      - switch
+      - use_item
+      - weak
+    TrainerBattle:
+      type: object
+      properties:
+        ingame_id:
+          type: string
+          description: Native identifier for this battle record in the game data.
+          maxLength: 100
+        versions:
+          type: array
+          items:
+            $ref: '#/components/schemas/VersionSummary'
+          readOnly: true
+          description: Game versions that share this exact battle record.
+        name_override:
+          type: string
+          description: Trainer name from the game's text tables
+          maxLength: 200
+        trainer_class:
+          type: string
+          description: Trainer class slug.
+          maxLength: 100
+        gender:
+          oneOf:
+          - $ref: '#/components/schemas/GenderSummary'
+          - type: 'null'
+          description: The trainer's gender.
+        sprite_id:
+          type: string
+          description: Raw trainer pic, model or type id.
+          maxLength: 100
+        context:
+          type: string
+          description: The kind of battle (gym_leader, elite_four, champion, rival,
+            story, event, facility, trainer).
+          maxLength: 100
+        rematch_index:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          description: 0 for the first battle against this trainer in this version
+            group; increments for rematches.
+        variant_group:
+          type: string
+          description: Id shared by mutually exclusive alternatives (e.g. starter-choice
+            branches).
+          maxLength: 100
+        variant_label:
+          type: string
+          description: Which alternative within the variant group this battle is.
+          maxLength: 100
+        battle_mode:
+          type: string
+          description: The battle format (single, double, multi, triple, rotation).
+          maxLength: 100
+        money:
+          type:
+          - integer
+          - 'null'
+          maximum: 2147483647
+          minimum: 0
+          description: Prize money.
+        money_is_derived:
+          type: boolean
+          description: True when prize money is computed from class and level at runtime
+            rather than stored.
+        money_rate:
+          type:
+          - integer
+          - 'null'
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          description: Raw money multiplier where the game stores one (not a final
+            payout).
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ItemSummary'
+          readOnly: true
+          description: The trainer's bag items, in slot order.
+        ai:
+          allOf:
+          - $ref: '#/components/schemas/TrainerAI'
+          description: Decoded AI flags.
+        ai_flags_raw:
+          oneOf:
+          - {}
+          - type: 'null'
+          description: The original AI bitmask or flag-name list.
+        location_area:
+          oneOf:
+          - $ref: '#/components/schemas/LocationAreaSummary'
+          - type: 'null'
+          description: Where the battle happens.
+        placement:
+          oneOf:
+          - $ref: '#/components/schemas/TrainerPlacement'
+          - type: 'null'
+          description: 'Overworld placement data (Legends: Z-A only).'
+        team:
+          type: array
+          items:
+            $ref: '#/components/schemas/TrainerTeamMember'
+          readOnly: true
+          description: The trainer's party for this battle, in slot order.
+      required:
+      - ai
+      - context
+      - gender
+      - ingame_id
+      - items
+      - location_area
+      - placement
+      - team
+      - trainer_class
+      - versions
+    TrainerDetail:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+          description: The identifier for this resource.
+        name:
+          type: string
+          description: The name for this resource.
+          maxLength: 200
+        names:
+          type: array
+          items:
+            $ref: '#/components/schemas/TrainerName'
+          readOnly: true
+          description: The name of this resource listed in different languages.
+        version_groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/TrainerVersionGroup'
+          readOnly: true
+          description: One entry per version group this trainer appears in.
+      required:
+      - id
+      - name
+      - names
+      - version_groups
+    TrainerName:
+      type: object
+      properties:
+        name:
+          type: string
+          description: The localized name for an API resource in a specific language.
+          maxLength: 200
+        language:
+          allOf:
+          - $ref: '#/components/schemas/LanguageSummary'
+          description: The language this name is in.
+      required:
+      - language
+      - name
+    TrainerPlacement:
+      type: object
+      properties:
+        view_angle:
+          type: number
+          format: double
+          readOnly: true
+        view_range:
+          type: number
+          format: double
+          readOnly: true
+        hearing_range:
+          type: number
+          format: double
+          readOnly: true
+      required:
+      - hearing_range
+      - view_angle
+      - view_range
+    TrainerStatSpread:
+      type: object
+      properties:
+        hp:
+          type: integer
+          readOnly: true
+        attack:
+          type: integer
+          readOnly: true
+        defense:
+          type: integer
+          readOnly: true
+        speed:
+          type: integer
+          readOnly: true
+        special_attack:
+          type: integer
+          readOnly: true
+        special_defense:
+          type: integer
+          readOnly: true
+      required:
+      - attack
+      - defense
+      - hp
+      - special_attack
+      - special_defense
+      - speed
+    TrainerSummary:
+      type: object
+      properties:
+        name:
+          type: string
+          description: The name of the referenced resource.
+          maxLength: 200
+        url:
+          type: string
+          format: uri
+          readOnly: true
+          description: The URL of the referenced resource.
+      required:
+      - name
+      - url
+    TrainerTeamMember:
+      type: object
+      properties:
+        slot:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          format: int64
+          description: 1-based position of this Pokémon in the trainer's party.
+        pokemon:
+          allOf:
+          - $ref: '#/components/schemas/PokemonSummary'
+          description: The Pokémon on this trainer's team.
+        form:
+          oneOf:
+          - $ref: '#/components/schemas/PokemonFormSummary'
+          - type: 'null'
+          description: The form of the Pokémon.
+        level:
+          type: integer
+          maximum: 100
+          minimum: 1
+        moves:
+          type: array
+          items:
+            $ref: '#/components/schemas/MoveSummary'
+          readOnly: true
+          description: Moves stored in the record, in order. Empty when the game uses
+            the default learnset.
+        moves_explicit:
+          type: boolean
+          description: True when moves are stored verbatim; false when derived from
+            the learnset at this level.
+        held_item:
+          oneOf:
+          - $ref: '#/components/schemas/ItemSummary'
+          - type: 'null'
+          description: The item this Pokémon is holding.
+        ability_slot:
+          type:
+          - integer
+          - 'null'
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          description: Raw ability index (0-2) when stored.
+        ability:
+          oneOf:
+          - $ref: '#/components/schemas/AbilitySummary'
+          - type: 'null'
+          description: The ability this Pokémon has, or null when the slot is random.
+        nature:
+          oneOf:
+          - $ref: '#/components/schemas/NatureSummary'
+          - type: 'null'
+          description: The nature of this Pokémon.
+        gender:
+          oneOf:
+          - $ref: '#/components/schemas/GenderSummary'
+          - type: 'null'
+          description: Gender where the record stores one; null means default or random.
+        iv_scale:
+          type:
+          - integer
+          - 'null'
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          description: Raw IV scale value as stored in the game data.
+        ivs:
+          oneOf:
+          - $ref: '#/components/schemas/TrainerStatSpread'
+          - type: 'null'
+          description: Final per-stat IVs when stored or derived by a verified formula.
+        evs:
+          oneOf:
+          - $ref: '#/components/schemas/TrainerStatSpread'
+          - type: 'null'
+          description: Effort values (Gen 7+).
+      required:
+      - ability
+      - evs
+      - form
+      - gender
+      - held_item
+      - ivs
+      - level
+      - moves
+      - nature
+      - pokemon
+      - slot
+    TrainerVersionGroup:
+      type: object
+      properties:
+        version_group:
+          allOf:
+          - $ref: '#/components/schemas/VersionGroupSummary'
+          description: The version group these battles take place in.
+        battles:
+          type: array
+          items:
+            $ref: '#/components/schemas/TrainerBattle'
+          description: All battles against this trainer in the version group.
+      required:
+      - battles
+      - version_group
     TypeDetail:
       type: object
       description: Serializer for the Type resource
@@ -10078,7 +10546,7 @@ components:
           items:
             $ref: '#/components/schemas/TypeGameIndex'
           readOnly: true
-          description: A list of game indices relevent to this item by generation.
+          description: A list of game indices relevant to this item by generation.
         generation:
           allOf:
           - $ref: '#/components/schemas/GenerationSummary'
@@ -10138,7 +10606,7 @@ components:
         generation:
           allOf:
           - $ref: '#/components/schemas/GenerationSummary'
-          description: The generation relevent to this game index.
+          description: The generation relevant to this game index.
       required:
       - game_index
       - generation
@@ -10260,7 +10728,7 @@ components:
       type: object
       description: |-
         Should have a link to Version Group info but the Circular
-        dependency and compilation order fight eachother and I'm
+        dependency and compilation order fight each other and I'm
         not sure how to add anything other than a hyperlink
       properties:
         id:

@@ -88,6 +88,7 @@ __all__: tuple[str, ...] = (
     "RegionResource",
     "StatResource",
     "SuperContestEffectResource",
+    "TrainerResource",
     "TypeResource",
     "VersionGroupResource",
     "VersionResource",
@@ -451,12 +452,12 @@ class EvolutionVariableResource(PokeapiCommonViewset):
 
 @extend_schema(
     description="A generation is a grouping of the Pokémon games that separates them based on the Pokémon they include. In each generation, a new set of Pokémon, Moves, Abilities and Types that did not exist in the previous generation are released.",
-    summary="Get genration",
+    summary="Get generation",
     tags=["games"],
 )
 @extend_schema_view(
     list=extend_schema(
-        summary="List genrations",
+        summary="List generations",
     )
 )
 class GenerationResource(PokeapiCommonViewset):
@@ -882,12 +883,12 @@ class PokemonFormResource(PokeapiCommonViewset):
 
 @extend_schema(
     description="Habitats are generally different terrain Pokémon can be found in but can also be areas designated for rare or legendary Pokémon.",
-    summary="Get pokemom habita",
+    summary="Get pokemon habitat",
     tags=["pokemon"],
 )
 @extend_schema_view(
     list=extend_schema(
-        summary="List pokemom habitas",
+        summary="List pokemon habitats",
     )
 )
 class PokemonHabitatResource(PokeapiCommonViewset):
@@ -1192,3 +1193,19 @@ class PokeapiMetaView(APIView):
                 "tag": tag,
             }
         )
+
+
+@extend_schema(
+    description="Trainers that the player can battle. Each trainer lists its battles grouped by version group, including the trainer's team, items, AI and prize money for each battle.",
+    tags=["pokemon"],
+    summary="Get trainer",
+)
+@extend_schema_view(
+    list=extend_schema(
+        summary="List trainers",
+    )
+)
+class TrainerResource(PokeapiCommonViewset):
+    queryset = Trainer.objects.all()
+    serializer_class = TrainerDetailSerializer
+    list_serializer_class = TrainerSummarySerializer

@@ -1,0 +1,3 @@
+id,battle_id,slot,pokemon_id,pokemon_form_id,level,moves_explicit,item_id,ability_slot,ability_id,nature_id,gender_id,iv_scale,ivs,evs
+1,1,1,66,,17,1,,,62,,,,,
+2,1,2,296,,18,1,,,47,,,,,

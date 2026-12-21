@@ -2,7 +2,7 @@ import json
 from datetime import datetime, timezone
 
 from cachalot.api import cachalot_disabled
-from django.db import connection
+from django.db import IntegrityError, connection, transaction
 from django.test.utils import CaptureQueriesContext
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -1913,6 +1913,66 @@ class APIData:
         pal_park.save()
 
         return pal_park
+
+    # Trainer Data
+    @classmethod
+    def setup_trainer_data(cls, name="trnr"):
+        trainer = Trainer.objects.create(name=name)
+        trainer.save()
+
+        return trainer
+
+    @classmethod
+    def setup_trainer_name_data(cls, trainer, name="trnr nm"):
+        language = cls.setup_language_data(name="lang for " + name)
+
+        trainer_name = TrainerName.objects.create(trainer=trainer, language=language, name=name)
+        trainer_name.save()
+
+        return trainer_name
+
+    @classmethod
+    def setup_trainer_battle_data(cls, trainer=None, version_group=None, versions=(), name="trnr btl", **fields):
+        trainer = trainer or cls.setup_trainer_data(name="trnr for " + name)
+        version_group = version_group or cls.setup_version_group_data(name="ver grp for " + name)
+        fields.setdefault("ingame_id", "TRAINER_" + name.upper().replace(" ", "_"))
+        fields.setdefault("trainer_class", "gym_leader")
+        fields.setdefault("context", "gym_leader")
+
+        battle = TrainerBattle.objects.create(trainer=trainer, version_group=version_group, **fields)
+        battle.save()
+
+        for version in versions:
+            TrainerBattleVersion.objects.create(battle=battle, version=version).save()
+
+        return battle
+
+    @classmethod
+    def setup_trainer_battle_item_data(cls, battle, slot, item=None, name="trnr btl itm"):
+        item = item or cls.setup_item_data(name=name)
+
+        battle_item = TrainerBattleItem.objects.create(battle=battle, slot=slot, item=item)
+        battle_item.save()
+
+        return battle_item
+
+    @classmethod
+    def setup_trainer_team_member_data(cls, battle, slot=1, pokemon=None, level=10, name="trnr tm mbr", **fields):
+        pokemon = pokemon or cls.setup_pokemon_data(name="pkmn for " + name)
+
+        team_member = TrainerTeamMember.objects.create(battle=battle, slot=slot, pokemon=pokemon, level=level, **fields)
+        team_member.save()
+
+        return team_member
+
+    @classmethod
+    def setup_trainer_team_member_move_data(cls, team_member, order, move=None, name="mv for trnr"):
+        move = move or cls.setup_move_data(name=name)
+
+        team_member_move = TrainerTeamMemberMove.objects.create(team_member=team_member, order=order, move=move)
+        team_member_move.save()
+
+        return team_member_move
 
 
 # Tests
@@ -5337,6 +5397,292 @@ class APITests(APIData, APITestCase):
         self.assertEqual(uppercase_response.status_code, status.HTTP_200_OK)
 
         self.assertEqual(lowercase_response.data, uppercase_response.data)
+
+    # Trainer Tests
+    def test_trainer_api(self):
+        trainer = self.setup_trainer_data(name="base trnr")
+        trainer_name = self.setup_trainer_name_data(trainer, name="base trnr nm")
+
+        later_version_group = self.setup_version_group_data(name="ltr ver grp for trnr")
+        later_version_group.order = 2
+        later_version_group.save()
+        version_group = self.setup_version_group_data(name="ver grp for trnr")
+        ruby = self.setup_version_data(version_group=version_group, name="ruby for trnr")
+        sapphire = self.setup_version_data(version_group=version_group, name="sapphire for trnr")
+        location_area = self.setup_location_area_data(name="lctn area for trnr")
+        gender = self.setup_gender_data(name="gndr for trnr")
+
+        later_battle = self.setup_trainer_battle_data(
+            trainer=trainer, version_group=later_version_group, name="ltr btl"
+        )
+        rematch = self.setup_trainer_battle_data(
+            trainer=trainer, version_group=version_group, versions=(ruby,), name="rmtch", rematch_index=1
+        )
+        battle = self.setup_trainer_battle_data(
+            trainer=trainer,
+            version_group=version_group,
+            versions=(sapphire, ruby),
+            name="frst btl",
+            name_override="TRNAME_BRAWLY",
+            gender=gender,
+            sprite_id="12",
+            variant_group="starter",
+            variant_label="chose_mudkip",
+            battle_mode="double",
+            money=1800,
+            money_rate=45,
+            ai={"basic": True, "expert": True},
+            ai_flags_raw=7,
+            location_area=location_area,
+            placement={"view_angle": 90.0, "view_range": 5.5, "hearing_range": 2.0},
+        )
+        second_item = self.setup_trainer_battle_item_data(battle, slot=3, name="scnd itm for trnr")
+        first_item = self.setup_trainer_battle_item_data(battle, slot=1, name="frst itm for trnr")
+
+        form_pokemon = self.setup_pokemon_data(name="frm pkmn for trnr")
+        form = self.setup_pokemon_form_data(form_pokemon, name="frm for trnr")
+        held_item = self.setup_item_data(name="hld itm for trnr")
+        ability = self.setup_ability_data(name="ablty for trnr")
+        nature = self.setup_nature_data(name="ntr for trnr")
+        ivs = {"hp": 31, "attack": 30, "defense": 29, "speed": 28, "special_attack": 27, "special_defense": 26}
+
+        second_member = self.setup_trainer_team_member_data(battle, slot=2, level=18, name="scnd tm mbr")
+        first_member = self.setup_trainer_team_member_data(
+            battle,
+            slot=1,
+            pokemon=form_pokemon,
+            level=17,
+            name="frst tm mbr",
+            pokemon_form=form,
+            moves_explicit=True,
+            item=held_item,
+            ability_slot=1,
+            ability=ability,
+            nature=nature,
+            gender=gender,
+            iv_scale=255,
+            ivs=ivs,
+        )
+        second_move = self.setup_trainer_team_member_move_data(first_member, order=2, name="scnd mv for trnr")
+        first_move = self.setup_trainer_team_member_move_data(first_member, order=1, name="frst mv for trnr")
+
+        response = self.client.get("{}/trainer/{}/".format(API_V2, trainer.pk))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(list(response.data.keys()), ["id", "name", "names", "version_groups"])
+        self.assertEqual(response.data["id"], trainer.pk)
+        self.assertEqual(response.data["name"], trainer.name)
+        self.assertEqual(response.data["names"][0]["name"], trainer_name.name)
+        self.assertEqual(response.data["names"][0]["language"]["name"], trainer_name.language.name)
+
+        version_groups = response.data["version_groups"]
+        self.assertEqual(
+            [vg["version_group"] for vg in version_groups],
+            [
+                {"name": vg.name, "url": "{}{}/version-group/{}/".format(TEST_HOST, API_V2, vg.pk)}
+                for vg in (version_group, later_version_group)
+            ],
+        )
+        self.assertEqual([b["ingame_id"] for b in version_groups[0]["battles"]], [battle.ingame_id, rematch.ingame_id])
+        self.assertEqual([b["ingame_id"] for b in version_groups[1]["battles"]], [later_battle.ingame_id])
+
+        battle_data = version_groups[0]["battles"][0]
+        self.assertEqual(
+            battle_data["versions"],
+            [{"name": v.name, "url": "{}{}/version/{}/".format(TEST_HOST, API_V2, v.pk)} for v in (ruby, sapphire)],
+        )
+        self.assertEqual(battle_data["name_override"], "TRNAME_BRAWLY")
+        self.assertEqual(battle_data["trainer_class"], "gym_leader")
+        self.assertEqual(
+            battle_data["gender"],
+            {"name": gender.name, "url": "{}{}/gender/{}/".format(TEST_HOST, API_V2, gender.pk)},
+        )
+        self.assertEqual(battle_data["sprite_id"], "12")
+        self.assertEqual(battle_data["context"], "gym_leader")
+        self.assertEqual(battle_data["rematch_index"], 0)
+        self.assertEqual(battle_data["variant_group"], "starter")
+        self.assertEqual(battle_data["variant_label"], "chose_mudkip")
+        self.assertEqual(battle_data["battle_mode"], "double")
+        self.assertEqual(battle_data["money"], 1800)
+        self.assertFalse(battle_data["money_is_derived"])
+        self.assertEqual(battle_data["money_rate"], 45)
+        self.assertEqual(
+            battle_data["items"],
+            [
+                {"name": first_item.item.name, "url": "{}{}/item/{}/".format(TEST_HOST, API_V2, first_item.item.pk)},
+                {
+                    "name": second_item.item.name,
+                    "url": "{}{}/item/{}/".format(TEST_HOST, API_V2, second_item.item.pk),
+                },
+            ],
+        )
+        self.assertEqual(
+            battle_data["ai"],
+            {
+                "basic": True,
+                "strong": False,
+                "expert": True,
+                "double": False,
+                "use_item": False,
+                "switch": False,
+                "weak": False,
+                "raid": False,
+                "heal_before": False,
+            },
+        )
+        self.assertEqual(battle_data["ai_flags_raw"], 7)
+        self.assertEqual(
+            battle_data["location_area"],
+            {
+                "name": location_area.name,
+                "url": "{}{}/location-area/{}/".format(TEST_HOST, API_V2, location_area.pk),
+            },
+        )
+        self.assertEqual(battle_data["placement"], {"view_angle": 90.0, "view_range": 5.5, "hearing_range": 2.0})
+
+        self.assertEqual([m["slot"] for m in battle_data["team"]], [1, 2])
+        member = battle_data["team"][0]
+        self.assertEqual(
+            list(member.keys()),
+            [
+                "slot",
+                "pokemon",
+                "form",
+                "level",
+                "moves",
+                "moves_explicit",
+                "held_item",
+                "ability_slot",
+                "ability",
+                "nature",
+                "gender",
+                "iv_scale",
+                "ivs",
+                "evs",
+            ],
+        )
+        self.assertEqual(
+            member["pokemon"],
+            {"name": form_pokemon.name, "url": "{}{}/pokemon/{}/".format(TEST_HOST, API_V2, form_pokemon.pk)},
+        )
+        self.assertEqual(
+            member["form"], {"name": form.name, "url": "{}{}/pokemon-form/{}/".format(TEST_HOST, API_V2, form.pk)}
+        )
+        self.assertEqual(member["level"], 17)
+        self.assertEqual(
+            member["moves"],
+            [
+                {"name": m.move.name, "url": "{}{}/move/{}/".format(TEST_HOST, API_V2, m.move.pk)}
+                for m in (first_move, second_move)
+            ],
+        )
+        self.assertTrue(member["moves_explicit"])
+        self.assertEqual(
+            member["held_item"],
+            {"name": held_item.name, "url": "{}{}/item/{}/".format(TEST_HOST, API_V2, held_item.pk)},
+        )
+        self.assertEqual(member["ability_slot"], 1)
+        self.assertEqual(
+            member["ability"],
+            {"name": ability.name, "url": "{}{}/ability/{}/".format(TEST_HOST, API_V2, ability.pk)},
+        )
+        self.assertEqual(
+            member["nature"], {"name": nature.name, "url": "{}{}/nature/{}/".format(TEST_HOST, API_V2, nature.pk)}
+        )
+        self.assertEqual(
+            member["gender"], {"name": gender.name, "url": "{}{}/gender/{}/".format(TEST_HOST, API_V2, gender.pk)}
+        )
+        self.assertEqual(member["iv_scale"], 255)
+        self.assertEqual(member["ivs"], ivs)
+        self.assertIsNone(member["evs"])
+
+        bare_member = battle_data["team"][1]
+        self.assertEqual(bare_member["pokemon"]["name"], second_member.pokemon.name)
+        self.assertIsNone(bare_member["form"])
+        self.assertEqual(bare_member["moves"], [])
+        self.assertFalse(bare_member["moves_explicit"])
+        for field in ("held_item", "ability_slot", "ability", "nature", "gender", "iv_scale", "ivs", "evs"):
+            self.assertIsNone(bare_member[field], field)
+
+        bare_battle = version_groups[1]["battles"][0]
+        self.assertEqual(bare_battle["versions"], [])
+        self.assertEqual(bare_battle["items"], [])
+        self.assertFalse(any(bare_battle["ai"].values()))
+        self.assertEqual(bare_battle["battle_mode"], "single")
+        self.assertEqual(bare_battle["team"], [])
+        for field in ("gender", "money", "money_rate", "ai_flags_raw", "location_area", "placement"):
+            self.assertIsNone(bare_battle[field], field)
+        for field in ("name_override", "sprite_id", "variant_group", "variant_label"):
+            self.assertEqual(bare_battle[field], "", field)
+
+    def test_trainer_api_lookup_by_name(self):
+        trainer = self.setup_trainer_data(name="brawly")
+
+        response = self.client.get("{}/trainer/{}/".format(API_V2, trainer.name))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["id"], trainer.pk)
+        self.assertEqual(response.data["version_groups"], [])
+
+    def test_trainer_list_api(self):
+        trainer = self.setup_trainer_data(name="lst trnr")
+
+        response = self.client.get("{}/trainer/".format(API_V2))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(
+            response.data["results"][0],
+            {"name": trainer.name, "url": "{}{}/trainer/{}/".format(TEST_HOST, API_V2, trainer.pk)},
+        )
+
+    def test_trainer_api_query_count_does_not_scale_with_battles_or_team_size(self):
+        def build_trainer(battle_count, member_count, name):
+            trainer = self.setup_trainer_data(name=name)
+            for b in range(battle_count):
+                battle_name = f"btl {b} for {name}"
+                battle = self.setup_trainer_battle_data(
+                    trainer=trainer,
+                    versions=(self.setup_version_data(name=f"ver for {battle_name}"),),
+                    name=battle_name,
+                    rematch_index=b,
+                )
+                self.setup_trainer_battle_item_data(battle, slot=1, name=f"itm for {battle_name}")
+                for m in range(member_count):
+                    member_name = f"tm mbr {m} for {battle_name}"
+                    member = self.setup_trainer_team_member_data(
+                        battle,
+                        slot=m + 1,
+                        name=member_name,
+                        item=self.setup_item_data(name=f"hld itm for {member_name}"),
+                        ability=self.setup_ability_data(name=f"ablty for {member_name}"),
+                    )
+                    self.setup_trainer_team_member_move_data(member, order=1, name=f"mv for {member_name}")
+            return trainer
+
+        small_trainer = build_trainer(battle_count=1, member_count=1, name="smll trnr")
+        large_trainer = build_trainer(battle_count=3, member_count=6, name="lrg trnr")
+
+        with CaptureQueriesContext(connection) as small_queries:
+            self.client.get("{}/trainer/{}/".format(API_V2, small_trainer.pk))
+        with CaptureQueriesContext(connection) as large_queries:
+            large_response = self.client.get("{}/trainer/{}/".format(API_V2, large_trainer.pk))
+
+        self.assertEqual(len(large_response.data["version_groups"]), 3)
+        self.assertEqual(len(large_response.data["version_groups"][0]["battles"][0]["team"]), 6)
+        self.assertEqual(len(large_queries.captured_queries), len(small_queries.captured_queries))
+
+    def test_trainer_team_member_slot_is_unique_per_battle(self):
+        battle = self.setup_trainer_battle_data(name="unq slt btl")
+        self.setup_trainer_team_member_data(battle, slot=1, name="unq slt mbr 1")
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            self.setup_trainer_team_member_data(battle, slot=1, name="unq slt mbr 2")
+
+    def test_trainer_battle_item_slot_is_unique_per_battle(self):
+        battle = self.setup_trainer_battle_data(name="unq itm btl")
+        self.setup_trainer_battle_item_data(battle, slot=1, name="unq itm 1")
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            self.setup_trainer_battle_item_data(battle, slot=1, name="unq itm 2")
 
     # Meta Tests
     def test_meta_api(self):

@@ -1,6 +1,8 @@
 import csv
 import os
 import re
+from collections import defaultdict
+from typing import ClassVar
 from unittest import mock
 
 from django.conf import settings
@@ -266,3 +268,44 @@ class PokemonSpriteConfigTestCase(TestCase):
             )
             # non-default forms never borrow the base pokemon's sprite
             self.assertIsNone(unown_b_lookup("pokemon/", "png"))
+
+
+class TrainerBattleCSVDataIntegrityTestCase(TestCase):
+    """Validates sides and partner groups in trainer_battles.csv before it's loaded into the database."""
+
+    VALID_SIDES = frozenset({"opponent", "ally"})
+    MAX_SIDE_COUNTS: ClassVar[dict[str, int]] = {"opponent": 2, "ally": 1}
+
+    def test_sides_and_partner_groups(self):
+        csv_path = os.path.join(settings.BASE_DIR, "data", "v2", "csv", "trainer_battles.csv")
+        with open(csv_path, encoding="utf-8") as f:
+            rows = list(csv.DictReader(f))
+
+        errors = []
+        groups: dict[str, list[dict[str, str]]] = defaultdict(list)
+        for row in rows:
+            if row["side"] not in self.VALID_SIDES:
+                errors.append(f"Row {row['id']}: side '{row['side']}' must be one of {sorted(self.VALID_SIDES)}")
+            if row["partner_group"]:
+                groups[row["partner_group"]].append(row)
+
+        for group, members in groups.items():
+            ids = [m["id"] for m in members]
+            if len(members) < 2:
+                errors.append(f"partner_group '{group}' (rows {ids}) needs at least 2 battles")
+            for side, max_count in self.MAX_SIDE_COUNTS.items():
+                count = sum(1 for m in members if m["side"] == side)
+                if count > max_count:
+                    errors.append(
+                        f"partner_group '{group}' (rows {ids}) has {count} '{side}' battles (max {max_count})"
+                    )
+            if len({m["version_group_id"] for m in members}) > 1:
+                errors.append(f"partner_group '{group}' (rows {ids}) spans more than one version_group_id")
+            errors.extend(
+                f"Row {m['id']}: battle_mode can't be 'single' when partner_group '{group}' is set"
+                for m in members
+                if m["battle_mode"] == "single"
+            )
+
+        if errors:
+            self.fail("\n".join(errors))

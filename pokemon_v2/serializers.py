@@ -254,6 +254,18 @@ __all__: tuple[str, ...] = (
     "SuperContestEffectDetailSerializer",
     "SuperContestEffectFlavorTextSerializer",
     "SuperContestEffectSummarySerializer",
+    "TrainerAISerializer",
+    "TrainerBattleBaseSerializer",
+    "TrainerBattlePartnerSerializer",
+    "TrainerBattleSerializer",
+    "TrainerDetailSerializer",
+    "TrainerNameSerializer",
+    "TrainerPlacementSerializer",
+    "TrainerStatSpreadSerializer",
+    "TrainerSummarySerializer",
+    "TrainerTeamMemberBaseSerializer",
+    "TrainerTeamMemberSerializer",
+    "TrainerVersionGroupSerializer",
     "TypeDetailSerializer",
     "TypeEfficacyPastSerializer",
     "TypeGameIndexSerializer",
@@ -274,7 +286,7 @@ NAME_LANGUAGE_HELP: str = "The language this name is in."
 LOCALIZED_NAMES_HELP: str = "The name of this resource listed in different languages."
 EFFECT_LANGUAGE_HELP: str = "The language this effect is in."
 LOCALIZED_DESCRIPTIONS_HELP: str = "The description of this resource listed in different languages."
-GAME_INDEX_GENERATION_HELP: str = "The generation relevent to this game index."
+GAME_INDEX_GENERATION_HELP: str = "The generation relevant to this game index."
 RESOURCE_URL_HELP: str = "The URL of the referenced resource."
 RESOURCE_ID_HELP: str = "The identifier for this resource."
 REFERENCE_NAME_HELP: str = "The name of the referenced resource."
@@ -308,7 +320,7 @@ def format_help_text(**fields: str) -> dict[str, dict[str, str]]:
 # Summary serializers are just for list and reference behavior
 
 # Putting summary serializers up top so there are no conflicts
-# with reference accross models due to script running order
+# with reference across models due to script running order
 
 
 class AbilitySummarySerializer(serializers.HyperlinkedModelSerializer[Ability]):
@@ -871,7 +883,7 @@ class CharacteristicDetailSerializer(serializers.ModelSerializer[Characteristic]
     )
     possible_values = serializers.SerializerMethodField(
         "get_values",
-        help_text="The possible values of the highest stat that would result in a Pokémon recieving this characteristic when divided by 5.",
+        help_text="The possible values of the highest stat that would result in a Pokémon receiving this characteristic when divided by 5.",
     )
 
     class Meta:
@@ -1090,7 +1102,7 @@ class GenerationNameSerializer(serializers.ModelSerializer[GenerationName]):
 
 
 class GenerationDetailSerializer(serializers.ModelSerializer[Generation]):
-    main_region = RegionSummarySerializer(source="region", help_text="The main region travelled in this generation.")
+    main_region = RegionSummarySerializer(source="region", help_text="The main region traveled in this generation.")
     names = GenerationNameSerializer(
         many=True,
         read_only=True,
@@ -1236,7 +1248,7 @@ class GrowthRateDetailSerializer(serializers.ModelSerializer[GrowthRate]):
         many=True,
         read_only=True,
         source="experience",
-        help_text="A list of levels and the amount of experienced needed to atain them based on this growth rate.",
+        help_text="A list of levels and the amount of experienced needed to attain them based on this growth rate.",
     )
     pokemon_species = PokemonSpeciesSummarySerializer(
         many=True,
@@ -1681,7 +1693,7 @@ class LocationDetailSerializer(serializers.ModelSerializer[Location]):
         many=True,
         read_only=True,
         source="locationgameindex",
-        help_text="A list of game indices relevent to this location by generation.",
+        help_text="A list of game indices relevant to this location by generation.",
     )
     areas = LocationAreaSummarySerializer(
         many=True, read_only=True, source="locationarea", help_text="Areas that can be found within this location."
@@ -2288,7 +2300,7 @@ class ItemDetailSerializer(serializers.ModelSerializer[Item]):
         many=True,
         read_only=True,
         source="itemgameindex",
-        help_text="A list of game indices relevent to this item by generation.",
+        help_text="A list of game indices relevant to this item by generation.",
     )
     prices = ItemPriceSerializer(
         many=True,
@@ -2799,7 +2811,7 @@ class TypeDetailSerializer(serializers.ModelSerializer[Type]):
         many=True,
         read_only=True,
         source="typegameindex",
-        help_text="A list of game indices relevent to this item by generation.",
+        help_text="A list of game indices relevant to this item by generation.",
     )
     move_damage_class = MoveDamageClassSummarySerializer(
         allow_null=True, help_text="The class of damage inflicted by this type."
@@ -4178,7 +4190,7 @@ class PokemonShapeDetailSerializer(serializers.ModelSerializer[PokemonShape]):
 
 
 class PokemonGameIndexSerializer(serializers.ModelSerializer[PokemonGameIndex]):
-    version = VersionSummarySerializer(help_text="The version relevent to this game index.")
+    version = VersionSummarySerializer(help_text="The version relevant to this game index.")
 
     class Meta:
         model = PokemonGameIndex
@@ -4356,7 +4368,7 @@ class PokemonDetailSerializer(serializers.ModelSerializer[Pokemon]):
         many=True,
         read_only=True,
         source="pokemongameindex",
-        help_text="A list of game indices relevent to Pokémon item by generation.",
+        help_text="A list of game indices relevant to Pokémon item by generation.",
     )
     moves = serializers.SerializerMethodField(
         "get_pokemon_moves",
@@ -5374,7 +5386,7 @@ class VersionNameSerializer(serializers.ModelSerializer[VersionName]):
 class VersionDetailSerializer(serializers.ModelSerializer[Version]):
     """
     Should have a link to Version Group info but the Circular
-    dependency and compilation order fight eachother and I'm
+    dependency and compilation order fight each other and I'm
     not sure how to add anything other than a hyperlink
     """
 
@@ -5451,3 +5463,345 @@ class VersionGroupDetailSerializer(serializers.ModelSerializer[VersionGroup]):
             "ReturnList[ReturnDict[str, Any]]",
             PokedexSummarySerializer(pokedexes, many=True, context=self.context).data,
         )
+
+
+#########################
+#  TRAINER SERIALIZERS  #
+#########################
+
+
+class TrainerSummarySerializer(serializers.HyperlinkedModelSerializer[Trainer]):
+    class Meta:
+        model = Trainer
+        fields = ("name", "url")
+        extra_kwargs: ClassVar[dict[str, dict[str, str]]] = format_help_text(
+            name=REFERENCE_NAME_HELP,
+            url=RESOURCE_URL_HELP,
+        )
+
+
+class TrainerNameSerializer(serializers.ModelSerializer[TrainerName]):
+    language = LanguageSummarySerializer(help_text=NAME_LANGUAGE_HELP)
+
+    class Meta:
+        model = TrainerName
+        fields = ("name", "language")
+        extra_kwargs: ClassVar[dict[str, dict[str, str]]] = format_help_text(
+            name=LOCALIZED_NAME_HELP,
+        )
+
+
+class TrainerStatSpreadSerializer(serializers.Serializer[dict[str, int]]):
+    hp = serializers.IntegerField(read_only=True)
+    attack = serializers.IntegerField(read_only=True)
+    defense = serializers.IntegerField(read_only=True)
+    speed = serializers.IntegerField(read_only=True)
+    special_attack = serializers.IntegerField(read_only=True)
+    special_defense = serializers.IntegerField(read_only=True)
+
+
+class TrainerAISerializer(serializers.Serializer[dict[str, bool]]):
+    basic = serializers.BooleanField(read_only=True, default=False)
+    strong = serializers.BooleanField(read_only=True, default=False)
+    expert = serializers.BooleanField(read_only=True, default=False)
+    double = serializers.BooleanField(read_only=True, default=False)
+    use_item = serializers.BooleanField(read_only=True, default=False)
+    switch = serializers.BooleanField(read_only=True, default=False)
+    weak = serializers.BooleanField(read_only=True, default=False)
+    raid = serializers.BooleanField(read_only=True, default=False)
+    heal_before = serializers.BooleanField(read_only=True, default=False)
+
+
+class TrainerPlacementSerializer(serializers.Serializer[dict[str, float]]):
+    view_angle = serializers.FloatField(read_only=True)
+    view_range = serializers.FloatField(read_only=True)
+    hearing_range = serializers.FloatField(read_only=True)
+
+
+class TrainerTeamMemberBaseSerializer(serializers.ModelSerializer[TrainerTeamMember]):
+    pokemon = PokemonSummarySerializer(help_text="The Pokémon on this trainer's team.")
+    form = PokemonFormSummarySerializer(
+        source="pokemon_form",
+        allow_null=True,
+        help_text="The form of the Pokémon.",
+    )
+    held_item = ItemSummarySerializer(source="item", allow_null=True, help_text="The item this Pokémon is holding.")
+    ability = AbilitySummarySerializer(
+        allow_null=True, help_text="The ability this Pokémon has, or null when the slot is random."
+    )
+    nature = NatureSummarySerializer(allow_null=True, help_text="The nature of this Pokémon.")
+    gender = GenderSummarySerializer(
+        allow_null=True, help_text="Gender where the record stores one; null means default or random."
+    )
+    ivs = TrainerStatSpreadSerializer(
+        allow_null=True, help_text="Final per-stat IVs when stored or derived by a verified formula."
+    )
+    evs = TrainerStatSpreadSerializer(allow_null=True, help_text="Effort values (Gen 7+).")
+
+    class Meta:
+        model = TrainerTeamMember
+        fields = (
+            "slot",
+            "pokemon",
+            "form",
+            "level",
+            "moves_explicit",
+            "held_item",
+            "ability",
+            "nature",
+            "gender",
+            "iv_scale",
+            "ivs",
+            "evs",
+        )
+        extra_kwargs: ClassVar[dict[str, dict[str, str]]] = format_help_text(
+            slot="1-based position of this Pokémon in the trainer's party.",
+            moves_explicit="True when moves are stored verbatim; false when derived from the learnset at this level.",
+            iv_scale="Raw IV scale value as stored in the game data.",
+        )
+
+
+# Describes the full team member shape for the schema; built by TrainerDetailSerializer.build_team_member_entry
+class TrainerTeamMemberSerializer(TrainerTeamMemberBaseSerializer):
+    moves = MoveSummarySerializer(
+        many=True,
+        read_only=True,
+        help_text="Moves stored in the record, in order. Empty when the game uses the default learnset.",
+    )
+
+    class Meta(TrainerTeamMemberBaseSerializer.Meta):
+        fields = (
+            "slot",
+            "pokemon",
+            "form",
+            "level",
+            "moves",
+            *TrainerTeamMemberBaseSerializer.Meta.fields[4:],
+        )
+
+
+# The battle's own fields; TrainerDetailSerializer adds the versions, items and team lists
+class TrainerBattleBaseSerializer(serializers.ModelSerializer[TrainerBattle]):
+    gender = GenderSummarySerializer(allow_null=True, help_text="The trainer's gender.")
+    ai = TrainerAISerializer(help_text="Decoded AI flags.")
+    location_area = LocationAreaSummarySerializer(allow_null=True, help_text="Where the battle happens.")
+    placement = TrainerPlacementSerializer(allow_null=True, help_text="Overworld placement data (Legends: Z-A only).")
+
+    class Meta:
+        model = TrainerBattle
+        fields = (
+            "ingame_id",
+            "name_override",
+            "trainer_class",
+            "gender",
+            "sprite_id",
+            "context",
+            "rematch_index",
+            "variant_group",
+            "variant_label",
+            "battle_mode",
+            "side",
+            "money",
+            "money_is_derived",
+            "money_rate",
+            "ai",
+            "ai_flags_raw",
+            "location_area",
+            "placement",
+        )
+        extra_kwargs: ClassVar[dict[str, dict[str, str]]] = format_help_text(
+            ingame_id="Native identifier for this battle record in the game data.",
+            name_override="Trainer name from the game's text tables",
+            trainer_class="Trainer class slug.",
+            sprite_id="Raw trainer pic, model or type id.",
+            context="The kind of battle (gym_leader, elite_four, champion, rival, story, event, facility, trainer).",
+            rematch_index="0 for the first battle against this trainer in this version group; increments for rematches.",
+            variant_group="Id shared by mutually exclusive alternatives (e.g. starter-choice branches).",
+            variant_label="Which alternative within the variant group this battle is.",
+            battle_mode="The battle format (single, double, multi, triple, rotation).",
+            side="Which side this trainer fights on, relative to the player (opponent, ally).",
+            money="Prize money.",
+            money_is_derived="True when prize money is computed from class and level at runtime rather than stored.",
+            money_rate="Raw money multiplier where the game stores one (not a final payout).",
+            ai_flags_raw="The original AI bitmask or flag-name list.",
+        )
+
+
+# Another trainer's battle record that takes part in the same battle
+class TrainerBattlePartnerSerializer(serializers.ModelSerializer[TrainerBattle]):
+    trainer = TrainerSummarySerializer(help_text="The partner trainer.")
+
+    class Meta:
+        model = TrainerBattle
+        fields = ("trainer", "ingame_id", "trainer_class", "side")
+        extra_kwargs: ClassVar[dict[str, dict[str, str]]] = format_help_text(
+            ingame_id="Native identifier of the partner's battle record, found "
+            "in the partner trainer's resource under the same version group.",
+            trainer_class="The partner's trainer class slug.",
+            side="Which side the partner fights on, relative to the player (opponent, ally).",
+        )
+
+
+TRAINER_ITEM_SLOT_COUNT: int = 4
+
+
+# drf-spectacular ignores allow_null on a ListField child, so spell out the nullable items explicitly
+@extend_schema_field(
+    {
+        "type": "array",
+        "items": {"oneOf": [{"$ref": "#/components/schemas/ItemSummary"}, {"type": "null"}]},
+        "minItems": TRAINER_ITEM_SLOT_COUNT,
+        "maxItems": TRAINER_ITEM_SLOT_COUNT,
+    }
+)
+class TrainerItemSlotsField(serializers.ListField):
+    pass
+
+
+# Describes the full battle shape for the schema; built by TrainerDetailSerializer.build_battle_entry
+class TrainerBattleSerializer(TrainerBattleBaseSerializer):
+    versions = VersionSummarySerializer(
+        many=True, read_only=True, help_text="Game versions that share this exact battle record."
+    )
+    items = TrainerItemSlotsField(
+        child=ItemSummarySerializer(allow_null=True),
+        read_only=True,
+        help_text="The trainer's bag items, one entry per slot in slot order; null for empty slots.",
+    )
+    partners = TrainerBattlePartnerSerializer(
+        many=True,
+        read_only=True,
+        help_text="Other trainers' battle records that take part in this same battle; empty when the trainer "
+        "battles without a partner.",
+    )
+    team = TrainerTeamMemberSerializer(
+        many=True, read_only=True, help_text="The trainer's party for this battle, in slot order."
+    )
+
+    class Meta(TrainerBattleBaseSerializer.Meta):
+        fields = (
+            "ingame_id",
+            "versions",
+            *TrainerBattleBaseSerializer.Meta.fields[1:11],
+            "partners",
+            *TrainerBattleBaseSerializer.Meta.fields[11:14],
+            "items",
+            *TrainerBattleBaseSerializer.Meta.fields[14:],
+            "team",
+        )
+
+
+class TrainerVersionGroupSerializer(serializers.Serializer[Any]):
+    version_group = VersionGroupSummarySerializer(help_text="The version group these battles take place in.")
+    battles = TrainerBattleSerializer(many=True, help_text="All battles against this trainer in the version group.")
+
+
+class TrainerDetailSerializer(serializers.ModelSerializer[Trainer]):
+    names = TrainerNameSerializer(many=True, read_only=True, help_text=LOCALIZED_NAMES_HELP)
+    version_groups = serializers.SerializerMethodField(
+        "get_version_groups", help_text="One entry per version group this trainer appears in."
+    )
+
+    class Meta:
+        model = Trainer
+        fields = ("id", "name", "names", "version_groups")
+        extra_kwargs: ClassVar[dict[str, dict[str, str]]] = format_help_text(
+            id=RESOURCE_ID_HELP,
+            name=RESOURCE_NAME_HELP,
+        )
+
+    @extend_schema_field(TrainerVersionGroupSerializer(many=True))
+    def get_version_groups(self, obj: Trainer) -> list[dict[str, Any]]:
+        # One query per table for the whole trainer, grouped in memory, so the
+        # query count does not grow with the number of battles or team members.
+        battles = list(
+            TrainerBattle.objects.filter(trainer=obj, version_group__isnull=False)
+            .select_related("version_group", "location_area", "gender")
+            .order_by("version_group__order", "version_group_id", "rematch_index", "pk")
+        )
+
+        partner_groups = {battle.partner_group for battle in battles if battle.partner_group}
+        battles_by_partner_group: dict[str, list[TrainerBattle]] = defaultdict(list)
+        if partner_groups:
+            for group_battle in (
+                TrainerBattle.objects.filter(partner_group__in=partner_groups).select_related("trainer").order_by("pk")
+            ):
+                battles_by_partner_group[group_battle.partner_group].append(group_battle)
+
+        versions_by_battle: dict[int, list[Version]] = defaultdict(list)
+        for battle_version in (
+            TrainerBattleVersion.objects.filter(battle__trainer=obj)
+            .select_related("version")
+            .order_by("version_id", "pk")
+        ):
+            versions_by_battle[battle_version.battle_id].append(battle_version.version)
+
+        items_by_battle: dict[int, list[Item | None]] = defaultdict(lambda: [None] * TRAINER_ITEM_SLOT_COUNT)
+        for battle_item in TrainerBattleItem.objects.filter(battle__trainer=obj).select_related("item"):
+            items_by_battle[battle_item.battle_id][battle_item.slot - 1] = battle_item.item
+
+        team_by_battle: dict[int, list[TrainerTeamMember]] = defaultdict(list)
+        for member in (
+            TrainerTeamMember.objects.filter(battle__trainer=obj)
+            .select_related("pokemon", "pokemon_form", "ability", "item", "nature", "gender")
+            .order_by("slot", "pk")
+        ):
+            team_by_battle[member.battle_id].append(member)
+
+        moves_by_member: dict[int, list[Move]] = defaultdict(list)
+        for member_move in (
+            TrainerTeamMemberMove.objects.filter(team_member__battle__trainer=obj)
+            .select_related("move")
+            .order_by("order", "pk")
+        ):
+            moves_by_member[member_move.team_member_id].append(member_move.move)
+
+        return [
+            {
+                "version_group": VersionGroupSummarySerializer(version_group, context=self.context).data,
+                "battles": [
+                    self.build_battle_entry(
+                        battle,
+                        versions_by_battle,
+                        items_by_battle,
+                        team_by_battle,
+                        moves_by_member,
+                        battles_by_partner_group,
+                    )
+                    for battle in group
+                ],
+            }
+            for version_group, group in itertools.groupby(battles, key=lambda b: b.version_group)
+        ]
+
+    def build_battle_entry(
+        self,
+        battle: TrainerBattle,
+        versions_by_battle: dict[int, list[Version]],
+        items_by_battle: dict[int, list[Item | None]],
+        team_by_battle: dict[int, list[TrainerTeamMember]],
+        moves_by_member: dict[int, list[Move]],
+        battles_by_partner_group: dict[str, list[TrainerBattle]],
+    ) -> dict[str, Any]:
+        group = battles_by_partner_group.get(battle.partner_group, []) if battle.partner_group else []
+        partners = [partner for partner in group if partner.pk != battle.pk]
+        entry: dict[str, Any] = {
+            **TrainerBattleBaseSerializer(battle, context=self.context).data,
+            "partners": TrainerBattlePartnerSerializer(partners, many=True, context=self.context).data,
+            "versions": VersionSummarySerializer(versions_by_battle[battle.pk], many=True, context=self.context).data,
+            "items": [
+                None if item is None else ItemSummarySerializer(item, context=self.context).data
+                for item in items_by_battle[battle.pk]
+            ],
+            "team": [self.build_team_member_entry(member, moves_by_member) for member in team_by_battle[battle.pk]],
+        }
+        return {field: entry[field] for field in TrainerBattleSerializer.Meta.fields}
+
+    def build_team_member_entry(
+        self, member: TrainerTeamMember, moves_by_member: dict[int, list[Move]]
+    ) -> dict[str, Any]:
+        entry: dict[str, Any] = {
+            **TrainerTeamMemberBaseSerializer(member, context=self.context).data,
+            "moves": MoveSummarySerializer(moves_by_member[member.pk], many=True, context=self.context).data,
+        }
+        return {field: entry[field] for field in TrainerTeamMemberSerializer.Meta.fields}

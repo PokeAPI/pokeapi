@@ -503,17 +503,13 @@ def _build_items() -> None:
     build_generic((ItemGameIndex,), "item_game_indices.csv", item_game_indexes_from_rows)
 
     def item_prices_from_rows(info: list[str]) -> Iterator[ItemPrice]:
-        # Keep backward compatibility with 4-column files (no currency_id).
-        has_currency_id = len(info) >= 5
-        purchase_price_index = 3 if has_currency_id else 2
-        sell_price_index = 4 if has_currency_id else 3
 
         yield ItemPrice(
             item_id=int(info[0]),
-            version_group_id=int(info[1]),
-            currency_id=int(info[2]) if has_currency_id and info[2] else 1,
-            purchase_price=(int(info[purchase_price_index]) if info[purchase_price_index] else None),
-            sell_price=int(info[sell_price_index]) if info[sell_price_index] else None,
+            version_id=int(info[1]),
+            currency_id=int(info[2]),
+            purchase_price=(int(info[3]) if info[3] else None),
+            sell_price=int(info[4]) if info[4] else None,
         )
 
     build_generic((ItemPrice,), "item_prices.csv", item_prices_from_rows)

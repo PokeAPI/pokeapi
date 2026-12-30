@@ -1185,7 +1185,7 @@ class ItemGameIndex(HasItem, HasGeneration, HasGameIndex):
     pass
 
 
-class ItemPrice(HasItem, HasVersionGroup, HasCurrency):
+class ItemPrice(HasItem, HasVersion, HasCurrency):
     purchase_price = models.PositiveIntegerField(blank=True, null=True, validators=[MaxValueValidator(2147483647)])
     sell_price = models.PositiveIntegerField(blank=True, null=True, validators=[MaxValueValidator(2147483647)])
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sync PokéAPI item_prices.csv (keyed by version_id) from Bulbapedia."""
+"""Sync PokéAPI item_prices.csv (keyed by version_id) from Bulbapedia raw wikitext."""
 
 from __future__ import annotations
 
@@ -12,18 +12,22 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Set, Tuple
 from urllib.parse import quote
 
 import requests
-from bs4 import BeautifulSoup
 
+DEFAULT_CSV_DIR = Path("/pokeapi/data/v2/csv")
 BULBAPEDIA_BASE = "https://bulbapedia.bulbagarden.net/wiki/"
-TM_ID_RE = re.compile(r"^tm(\d+)$", re.IGNORECASE)
-PRICE_RE = re.compile(r"(\d[\d,]*)")
+TM_RE = re.compile(r"^tm[-_]?(\d+)(?:[-_].*)?$", re.IGNORECASE)
+GAME_ABBREV_RE = re.compile(r"\{\{\s*gameabbrev[^|}]*\|([^}]+)\}\}", re.IGNORECASE)
+PDOLLAR_RE = re.compile(
+    r"(?:\{\{\s*(?:PDollar|Pok[eé]dollar)\s*\}\}|\$)\s*([0-9,]+)",
+    re.IGNORECASE,
+)
 PRICE_SORT_INF = 10**12
 
-WIKI_ALIAS_OVERRIDES: Dict[str, str] = {
+WIKI_ALIASES: Dict[str, str] = {
     "poke-ball": "Poké_Ball_(item)",
     "hp-up": "HP_Up",
     "pp-up": "PP_Up",
@@ -32,7 +36,7 @@ WIKI_ALIAS_OVERRIDES: Dict[str, str] = {
     "Rm_1_Key": "Key_to_Room_1",
     "Rm_2_Key": "Key_to_Room_2",
     "Rm_4_Key": "Key_to_Room_4",
-    "Rm_6_Key": "Key_to_Room_6"
+    "Rm_6_Key": "Key_to_Room_6",
 }
 
 HISUIAN_BALL_FALLBACKS: Dict[str, str] = {
@@ -42,83 +46,45 @@ HISUIAN_BALL_FALLBACKS: Dict[str, str] = {
     "heavy-ball": "Heavy_Ball_(Hisui)",
 }
 
-HREF_VERSION_RULES: List[Tuple[str, List[int]]] = [
-    ("Red_and_Blue", [1, 2]),
-    ("Red,_Green,_Blue_and_Yellow", [1, 2, 3, 44, 45, 46]),
-    ("Yellow", [3]),
-    ("Gold_and_Silver", [4, 5]),
-    ("Crystal", [6]),
-    ("Ruby_and_Sapphire", [7, 8]),
-    ("Emerald", [9]),
-    ("FireRed_and_LeafGreen", [10, 11]),
-    ("Diamond_and_Pearl", [12, 13]),
-    ("Platinum", [14]),
-    ("HeartGold_and_SoulSilver", [15, 16]),
-    ("Black_and_White_Versions_2", [21, 22]),
-    ("Black_and_White", [17, 18]),
-    ("Colosseum", [19]),
-    ("XD", [20]),
-    ("X_and_Y", [23, 24]),
-    ("Omega_Ruby_and_Alpha_Sapphire", [25, 26]),
-    ("Sun_and_Moon", [27, 28]),
-    ("Ultra_Sun_and_Ultra_Moon", [29, 30]),
-    ("Let%27s_Go,_Pikachu!_and_Let%27s_Go,_Eevee!", [31, 32]),
-    ("Sword_and_Shield", [33, 34]),
-    ("Brilliant_Diamond_and_Shining_Pearl", [37, 38]),
-    ("Legends:_Arceus", [39]),
-    ("Scarlet_and_Violet", [40, 41]),
-    ("Legends:_Z-A", [47]),
-]
-
-COMPOUND_TOKEN_VERSION_IDS: Dict[str, List[int]] = {
+TOKEN_TO_VERSIONS: Dict[str, List[int]] = {
+    "RGBY": [1, 2, 3],
     "RBY": [1, 2, 3],
     "RB": [1, 2],
+    "Y": [3],
     "GSC": [4, 5, 6],
     "GS": [4, 5],
+    "C": [6],
+    "RSEFRLG": [7, 8, 9, 10, 11],
     "RSE": [7, 8, 9],
     "RS": [7, 8],
+    "E": [9],
     "FRLG": [10, 11],
+    "DPPtHGSS": [12, 13, 14, 15, 16],
     "DPPt": [12, 13, 14],
     "DP": [12, 13],
     "HGSS": [15, 16],
     "BWB2W2": [17, 18, 21, 22],
-    "B2W2": [21, 22],
     "BW": [17, 18],
+    "B2W2": [21, 22],
     "XYORAS": [23, 24, 25, 26],
     "XY": [23, 24],
     "ORAS": [25, 26],
+    "SMUSUMPE": [27, 28, 29, 30, 31, 32],
     "SMUSUM": [27, 28, 29, 30],
     "SM": [27, 28],
     "USUM": [29, 30],
     "PE": [31, 32],
     "SwSh": [33, 34],
     "BDSP": [37, 38],
-    "PLA": [39],
     "LA": [39],
+    "PLA": [39],
     "SV": [40, 41],
     "ZA": [47],
 }
 
 BROWSER_HEADERS = {
-    "accept": (
-        "text/html,application/xhtml+xml,application/xml;q=0.9,"
-        "image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,"
-        "application/signed-exchange;v=b3;q=0.7"
-    ),
-    "accept-language": "en-US,en;q=0.9,it;q=0.8,ja;q=0.7",
-    "cache-control": "no-cache",
-    "dnt": "1",
-    "pragma": "no-cache",
-    "priority": "u=0, i",
-    "referer": "https://www.google.com/",
-    "sec-ch-ua": '"Google Chrome";v="159", "Not/A)Brand";v="8", "Chromium";v="159"',
-    "sec-ch-ua-mobile": "?0",
-    "sec-ch-ua-platform": '"Linux"',
-    "sec-fetch-dest": "document",
-    "sec-fetch-mode": "navigate",
-    "sec-fetch-site": "cross-site",
-    "sec-fetch-user": "?1",
-    "upgrade-insecure-requests": "1",
+    "accept": "text/plain,text/html,*/*;q=0.8",
+    "accept-language": "en-US,en;q=0.9",
     "user-agent": (
         "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
         "(KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
@@ -130,301 +96,301 @@ def log(msg: str) -> None:
     print(msg, flush=True)
 
 
-def load_cf_clearance(cookie_file: Path, cli_value: str) -> Tuple[str, Optional[str]]:
-    if cli_value and cli_value.strip():
-        token = cli_value.strip()
-        if token.lower().startswith("cf_clearance="):
-            token = token.split("=", 1)[1].strip()
-        return token, "cli/env"
-
-    if cookie_file.exists() and cookie_file.is_file():
-        raw = cookie_file.read_text(encoding="utf-8").strip()
-        for line in raw.splitlines():
-            line = line.strip()
-            if not line or line.startswith("#"):
-                continue
-            if line.lower().startswith("cf_clearance="):
-                return line.split("=", 1)[1].strip(), str(cookie_file)
-            return line, str(cookie_file)
-
-    return "", None
-
-
-def is_cloudflare_challenge(html: Optional[str], status: Optional[int]) -> bool:
-    if not html:
-        return status in (403, 503)
-    lower = html.lower()
-    return (
-        "<title>just a moment...</title>" in lower
-        or "challenges.cloudflare.com" in lower
-        or "cf_chl_opt" in lower
-    )
-
-
-def row_sort_key(row: Dict[str, Optional[int]]) -> Tuple[int, int, int, int, int]:
-    return (
-        int(row["item_id"]),
-        int(row["version_id"]),
-        int(row["currency_id"]),
-        row["purchase_price"] if row["purchase_price"] is not None else PRICE_SORT_INF,
-        row["sell_price"] if row["sell_price"] is not None else PRICE_SORT_INF,
-    )
-
-
-def identifier_to_wiki_title(identifier: str) -> str:
-    """Format TMs as TM001..TM999; apply overrides; otherwise Title_Case on '-'."""
-    cleaned = identifier.strip()
-    if cleaned in WIKI_ALIAS_OVERRIDES:
-        return WIKI_ALIAS_OVERRIDES[cleaned]
-    tm_match = TM_ID_RE.match(cleaned)
-    if tm_match:
-        return f"TM{int(tm_match.group(1)):03d}"
-    return "_".join(part[:1].upper() + part[1:] for part in cleaned.split("-") if part)
-
-
-def candidate_wiki_titles(identifier: str) -> List[str]:
-    primary = identifier_to_wiki_title(identifier)
-    candidates = [primary]
-    accented = primary.replace("Poke_", "Poké_")
-    if accented not in candidates:
-        candidates.append(accented)
-    return candidates
-
-
-def parse_poke_dollar_price(cell) -> Optional[int]:
-    """Extract integer price only when Poké Dollar ($) is present (or plain N/A)."""
-    text = cell.get_text(" ", strip=True)
-    upper = text.upper()
-    if not upper or "N/A" in upper or "—" in upper or upper == "-":
-        return None
-    has_pdollar = (
-        "$" in text
-        or cell.find("a", title=re.compile(r"Pok[eé]mon Dollar", re.I)) is not None
-        or cell.find(class_="pdollar") is not None
-    )
-    if not has_pdollar:
-        return None
-    match = PRICE_RE.search(text)
-    return int(match.group(1).replace(",", "")) if match else None
-
-
-def extract_version_ids(games_cell) -> List[int]:
-    version_ids: List[int] = []
-
-    for a in games_cell.find_all("a", href=True):
-        href = a["href"]
-        for needle, v_ids in HREF_VERSION_RULES:
-            if needle in href:
-                for v_id in v_ids:
-                    if v_id not in version_ids:
-                        version_ids.append(v_id)
-
-    if version_ids:
-        return version_ids
-
-    compact = re.sub(r"\s+", "", "".join(games_cell.stripped_strings))
-    ordered_tokens = sorted(COMPOUND_TOKEN_VERSION_IDS.keys(), key=len, reverse=True)
-    pattern = re.compile("|".join(re.escape(t) for t in ordered_tokens))
-    for match in pattern.finditer(compact):
-        for v_id in COMPOUND_TOKEN_VERSION_IDS[match.group(0)]:
-            if v_id not in version_ids:
-                version_ids.append(v_id)
-
-    return version_ids
-
-
-def is_inside_spinoff_section(tag) -> bool:
-    heading = tag.find_previous(re.compile(r"^h[23]$"))
-    if not heading:
-        return False
-    return "spin-off" in heading.get_text(" ", strip=True).lower()
-
-
-def expand_table_rows(table) -> List[Tuple[List, List]]:
-    """Return (td_cells, th_cells) per row with rowspan expanded across subsequent rows."""
-    active_spans: List[Optional[Tuple[object, int]]] = []
-    expanded: List[Tuple[List, List]] = []
-
-    for tr in table.find_all("tr"):
-        ths = tr.find_all("th")
-        raw_tds = tr.find_all("td")
-        if not raw_tds and not ths:
+def iter_templates(wikitext: str, name_prefixes: Tuple[str, ...]) -> Iterable[str]:
+    """Yield inner bodies of {{Name|...}} templates using brace-depth balancing."""
+    prefixes = tuple(p.lower() for p in name_prefixes)
+    i = 0
+    n = len(wikitext)
+    while i < n - 1:
+        if wikitext[i : i + 2] != "{{":
+            i += 1
+            continue
+        start = i + 2
+        pipe_or_end = start
+        while pipe_or_end < n and wikitext[pipe_or_end] not in "|}\n":
+            pipe_or_end += 1
+        tpl_name = wikitext[start:pipe_or_end].strip().lower().replace("_", " ")
+        if not any(tpl_name.startswith(p) for p in prefixes):
+            i = start
+            continue
+        if pipe_or_end >= n or wikitext[pipe_or_end] != "|":
+            i = start
             continue
 
-        row_tds: List = []
-        td_iter = iter(raw_tds)
-        col_idx = 0
-
-        while True:
-            while col_idx < len(active_spans) and active_spans[col_idx] is not None:
-                cell, remaining = active_spans[col_idx]
-                row_tds.append(cell)
-                if remaining - 1 > 0:
-                    active_spans[col_idx] = (cell, remaining - 1)
-                else:
-                    active_spans[col_idx] = None
-                col_idx += 1
-
-            try:
-                cell = next(td_iter)
-            except StopIteration:
-                break
-
-            rowspan = int(cell.get("rowspan", 1) or 1)
-            colspan = int(cell.get("colspan", 1) or 1)
-            for _ in range(colspan):
-                row_tds.append(cell)
-                if rowspan > 1:
-                    while len(active_spans) <= col_idx:
-                        active_spans.append(None)
-                    active_spans[col_idx] = (cell, rowspan - 1)
-                col_idx += 1
-
-        expanded.append((row_tds, ths))
-
-    return expanded
+        body_start = pipe_or_end + 1
+        depth = 1
+        j = body_start
+        while j < n - 1 and depth > 0:
+            pair = wikitext[j : j + 2]
+            if pair == "{{":
+                depth += 1
+                j += 2
+            elif pair == "}}":
+                depth -= 1
+                if depth == 0:
+                    yield wikitext[body_start:j]
+                    i = j + 2
+                    break
+                j += 2
+            else:
+                j += 1
+        else:
+            i = body_start
 
 
-def parse_bulbapedia_prices(
-    html: str,
+def split_wikitext_args(body: str) -> List[str]:
+    """Split template arguments on '|' while respecting nested {{...}} and [[...]]."""
+    parts: List[str] = []
+    buf: List[str] = []
+    brace_depth = 0
+    link_depth = 0
+    i = 0
+    n = len(body)
+    while i < n:
+        pair = body[i : i + 2]
+        if pair == "{{":
+            brace_depth += 1
+            buf.append(pair)
+            i += 2
+            continue
+        if pair == "}}":
+            brace_depth = max(0, brace_depth - 1)
+            buf.append(pair)
+            i += 2
+            continue
+        if pair == "[[":
+            link_depth += 1
+            buf.append(pair)
+            i += 2
+            continue
+        if pair == "]]":
+            link_depth = max(0, link_depth - 1)
+            buf.append(pair)
+            i += 2
+            continue
+        if body[i] == "|" and brace_depth == 0 and link_depth == 0:
+            parts.append("".join(buf).strip())
+            buf = []
+            i += 1
+            continue
+        buf.append(body[i])
+        i += 1
+    parts.append("".join(buf).strip())
+    return parts
+
+
+def parse_pdollar(raw: str) -> Optional[int]:
+    m = PDOLLAR_RE.search(raw)
+    return int(m.group(1).replace(",", "")) if m else None
+
+
+def core_section_only(wikitext: str) -> str:
+    lower = wikitext.lower()
+    start = lower.find("==in the core series games==")
+    if start == -1:
+        start = lower.find("==in the games==")
+    if start != -1:
+        wikitext = wikitext[start:]
+        lower = wikitext.lower()
+    end = lower.find("==in the spin-off games==")
+    if end != -1:
+        wikitext = wikitext[:end]
+    return wikitext
+
+
+def games_to_version_ids(raw_games: str) -> List[int]:
+    tokens = [m.group(1).strip() for m in GAME_ABBREV_RE.finditer(raw_games)]
+    if not tokens:
+        tokens = [t.strip() for t in re.split(r"[/,\s]+", raw_games) if t.strip()]
+
+    out: List[int] = []
+    for tok in tokens:
+        for part in tok.split("/"):
+            part = part.strip()
+            ids = TOKEN_TO_VERSIONS.get(part)
+            if not ids:
+                continue
+            for v_id in ids:
+                if v_id not in out:
+                    out.append(v_id)
+    return out
+
+
+def parse_wikitext_prices(
+    wikitext: str,
     item_id: int,
     currency_id: int = 1,
-    allowed_version_ids: Optional[set] = None,
+    is_tm: bool = False,
+    allowed_versions: Optional[Set[int]] = None,
 ) -> List[Dict[str, Optional[int]]]:
-    soup = BeautifulSoup(html, "html.parser")
-    rows_out: List[Dict[str, Optional[int]]] = []
+    section = core_section_only(wikitext)
+    rows: List[Dict[str, Optional[int]]] = []
 
-    for table in soup.find_all("table"):
-        if is_inside_spinoff_section(table):
-            continue
-        headers = [th.get_text(" ", strip=True).lower() for th in table.find_all("th")]
-        if not headers:
-            continue
-
-        is_item_table = "games" in headers[0] and any("cost" in h for h in headers)
-        is_tm_table = any("purchase price" in h for h in headers) and any("sell price" in h for h in headers)
-        if not (is_item_table or is_tm_table):
-            continue
-
-        buy_idx = next(i for i, h in enumerate(headers) if "cost" in h or "purchase price" in h)
-        sell_idx = next((i for i, h in enumerate(headers) if "sell" in h), None)
-
-        for cells, _ in expand_table_rows(table):
-            if len(cells) <= buy_idx:
+    if is_tm:
+        bodies = list(iter_templates(section, ("tmtable/row",))) or list(
+            iter_templates(wikitext, ("tmtable/row",))
+        )
+        for raw in bodies:
+            parts = split_wikitext_args(raw)
+            if len(parts) < 4:
                 continue
-
-            games_cell = cells[0] if is_item_table else (cells[buy_idx - 2] if buy_idx >= 2 else None)
-            if games_cell is None:
-                continue
-
-            v_ids = extract_version_ids(games_cell)
-            if not v_ids:
-                continue
-
-            buy_price = parse_poke_dollar_price(cells[buy_idx]) if currency_id == 1 else None
-            sell_price = (
-                parse_poke_dollar_price(cells[sell_idx])
-                if (currency_id == 1 and sell_idx is not None and len(cells) > sell_idx)
-                else None
-            )
-
+            v_ids = games_to_version_ids(parts[0])
+            buy = parse_pdollar(parts[2]) if currency_id == 1 else None
+            sell = parse_pdollar(parts[3]) if currency_id == 1 else None
             for v_id in v_ids:
-                if allowed_version_ids is not None and v_id not in allowed_version_ids:
+                if allowed_versions and v_id not in allowed_versions:
                     continue
-                rows_out.append(
+                rows.append(
                     {
                         "item_id": item_id,
                         "version_id": v_id,
                         "currency_id": currency_id,
-                        "purchase_price": buy_price,
-                        "sell_price": sell_price,
+                        "purchase_price": buy,
+                        "sell_price": sell,
+                    }
+                )
+    else:
+        bodies = list(iter_templates(section, ("itemprice", "bag/price"))) or list(
+            iter_templates(wikitext, ("itemprice", "bag/price"))
+        )
+        for raw in bodies:
+            parts = split_wikitext_args(raw)
+            if len(parts) < 3:
+                continue
+            v_ids = games_to_version_ids(parts[0])
+            buy = parse_pdollar(parts[1]) if currency_id == 1 else None
+            sell = parse_pdollar(parts[2]) if currency_id == 1 else None
+            for v_id in v_ids:
+                if allowed_versions and v_id not in allowed_versions:
+                    continue
+                rows.append(
+                    {
+                        "item_id": item_id,
+                        "version_id": v_id,
+                        "currency_id": currency_id,
+                        "purchase_price": buy,
+                        "sell_price": sell,
                     }
                 )
 
-    return rows_out
+    return rows
 
 
-def fetch_via_curl(url: str, cf_token: str, timeout: float = 20.0) -> Tuple[Optional[str], Optional[int]]:
-    marker = "\n__HTTP_STATUS__:"
-    cmd = [
-        "curl",
-        "-sS",
-        "-L",
-        "--max-time",
-        str(int(timeout)),
-        "--url",
-        url,
-        "-w",
-        f"{marker}%{{http_code}}",
-    ]
-    for k, v in BROWSER_HEADERS.items():
-        cmd.extend(["-H", f"{k}: {v}"])
-    if cf_token:
-        cmd.extend(["-b", f"cf_clearance={cf_token}"])
+def load_csv_context(csv_dir: Path) -> Tuple[Set[int], Dict[int, int]]:
+    valid_versions: Set[int] = set()
+    versions_path = csv_dir / "versions.csv"
+    if versions_path.exists():
+        with versions_path.open("r", newline="", encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                if r.get("id", "").isdigit():
+                    valid_versions.add(int(r["id"]))
 
-    try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
-    except OSError as exc:
-        log(f"    [warn] curl failed to start ({exc})")
-        return None, None
+    tm_numbers: Dict[int, int] = {}
+    machines_path = csv_dir / "machines.csv"
+    if machines_path.exists():
+        with machines_path.open("r", newline="", encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                if r.get("item_id", "").isdigit() and r.get("machine_number", "").isdigit():
+                    item_id = int(r["item_id"])
+                    num = int(r["machine_number"])
+                    if item_id not in tm_numbers or num < tm_numbers[item_id]:
+                        tm_numbers[item_id] = num
 
-    if proc.returncode != 0:
-        log(f"    [warn] curl exit={proc.returncode} stderr={proc.stderr.strip()}")
-        return None, None
-
-    if marker not in proc.stdout:
-        return proc.stdout, None
-
-    body, status_str = proc.stdout.rsplit(marker, 1)
-    try:
-        status = int(status_str.strip())
-    except ValueError:
-        status = None
-    return body, status
+    return valid_versions, tm_numbers
 
 
-def fetch_with_retry(
+def load_cf_clearance(cookie_file: Path, cli_value: str) -> str:
+    val = (cli_value or "").strip()
+    if val:
+        return val.split("=", 1)[1].strip() if val.lower().startswith("cf_clearance=") else val
+    if cookie_file.is_file():
+        for line in cookie_file.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):
+                return line.split("=", 1)[1].strip() if line.lower().startswith("cf_clearance=") else line
+    return ""
+
+
+def is_cf_challenge(text: Optional[str], status: Optional[int]) -> bool:
+    if not text:
+        return status in (403, 503)
+    low = text.lower()
+    return "<title>just a moment...</title>" in low or "cf_chl_opt" in low
+
+
+def fetch_raw(
     session: requests.Session,
     url: str,
-    cf_token: str = "",
-    transport: str = "curl",
+    cf_token: str,
+    transport: str,
     timeout: float = 20.0,
-    max_retries: int = 3,
 ) -> Tuple[Optional[str], Optional[int], bool]:
-    last_status: Optional[int] = None
-    last_html: Optional[str] = None
-    for attempt in range(max_retries):
+    marker = "\n__STATUS__:"
+    for attempt in range(3):
         if transport == "curl":
-            body, status = fetch_via_curl(url, cf_token=cf_token, timeout=timeout)
-            err: Optional[Exception] = None
+            cmd = [
+                "curl",
+                "-sS",
+                "-L",
+                "--max-time",
+                str(int(timeout)),
+                "--url",
+                url,
+                "-w",
+                f"{marker}%{{http_code}}",
+            ]
+            for k, v in BROWSER_HEADERS.items():
+                cmd.extend(["-H", f"{k}: {v}"])
+            if cf_token:
+                cmd.extend(["-b", f"cf_clearance={cf_token}"])
+            proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+            if proc.returncode != 0:
+                time.sleep(2**attempt)
+                continue
+            body, status_s = proc.stdout.rsplit(marker, 1) if marker in proc.stdout else (proc.stdout, "")
+            status = int(status_s.strip()) if status_s.strip().isdigit() else None
         else:
             try:
                 resp = session.get(url, headers=BROWSER_HEADERS, timeout=timeout)
-                body, status, err = resp.text, resp.status_code, None
-            except requests.RequestException as exc:
-                body, status, err = None, None, exc
+                body, status = resp.text, resp.status_code
+            except requests.RequestException:
+                time.sleep(2**attempt)
+                continue
 
-        if err is not None:
-            wait = 2**attempt
-            log(f"    [warn] request error ({err}); retry {attempt + 1}/{max_retries} in {wait}s")
-            time.sleep(wait)
-            continue
-
-        last_status = status
-        last_html = body
-        if is_cloudflare_challenge(body, status):
+        if is_cf_challenge(body, status):
             return None, status, True
         if status == 200:
             return body, status, False
         if status == 404:
             return None, status, False
         if status in (429, 500, 502, 503, 504):
-            wait = 2**attempt
-            log(f"    [warn] HTTP {status}; retry {attempt + 1}/{max_retries} in {wait}s")
-            time.sleep(wait)
+            time.sleep(2**attempt)
             continue
         return None, status, False
-    return None, last_status, is_cloudflare_challenge(last_html, last_status)
+    return None, None, False
+
+
+def candidate_titles(identifier: str, tm_num: Optional[int]) -> List[str]:
+    cleaned = identifier.strip()
+    if cleaned in WIKI_ALIASES:
+        return [WIKI_ALIASES[cleaned]]
+    m = TM_RE.match(cleaned)
+    if m:
+        num = tm_num if tm_num is not None else int(m.group(1))
+        return list(dict.fromkeys([f"TM{num:03d}", f"TM{num:02d}"]))
+    title = "_".join(p[:1].upper() + p[1:] for p in cleaned.split("-") if p)
+    accented = title.replace("Poke_", "Poké_")
+    return list(dict.fromkeys([title, accented]))
+
+
+def row_sort_key(r: Dict[str, Optional[int]]) -> Tuple[int, int, int, int, int]:
+    return (
+        int(r["item_id"]),
+        int(r["version_id"]),
+        int(r["currency_id"]),
+        r["purchase_price"] if r["purchase_price"] is not None else PRICE_SORT_INF,
+        r["sell_price"] if r["sell_price"] is not None else PRICE_SORT_INF,
+    )
 
 
 def load_prices(path: Path) -> Dict[Tuple[int, int, int], Dict[str, Optional[int]]]:
@@ -432,24 +398,16 @@ def load_prices(path: Path) -> Dict[Tuple[int, int, int], Dict[str, Optional[int
     if not path.exists() or path.stat().st_size == 0:
         return records
     with path.open("r", newline="", encoding="utf-8") as f:
-        reader = csv.DictReader(f)
-        if not reader.fieldnames:
-            return records
-        for row in reader:
+        for row in csv.DictReader(f):
             if not row.get("item_id"):
                 continue
-            v_key = "version_id" if "version_id" in row else "version_group_id"
-            item_id = int(row["item_id"])
-            v_id = int(row[v_key])
-            cur_id = int(row["currency_id"])
-            buy = int(row["purchase_price"]) if row.get("purchase_price") not in (None, "", "NaN") else None
-            sell = int(row["sell_price"]) if row.get("sell_price") not in (None, "", "NaN") else None
-            records[(item_id, v_id, cur_id)] = {
-                "item_id": item_id,
-                "version_id": v_id,
-                "currency_id": cur_id,
-                "purchase_price": buy,
-                "sell_price": sell,
+            key = (int(row["item_id"]), int(row["version_id"]), int(row["currency_id"]))
+            records[key] = {
+                "item_id": key[0],
+                "version_id": key[1],
+                "currency_id": key[2],
+                "purchase_price": int(row["purchase_price"]) if row.get("purchase_price", "").isdigit() else None,
+                "sell_price": int(row["sell_price"]) if row.get("sell_price", "").isdigit() else None,
             }
     return records
 
@@ -458,9 +416,11 @@ def write_prices(path: Path, records: Iterable[Dict[str, Optional[int]]], sort_r
     rows = list(records)
     if sort_rows:
         rows.sort(key=row_sort_key)
-    fieldnames = ["item_id", "version_id", "currency_id", "purchase_price", "sell_price"]
     with path.open("w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer = csv.DictWriter(
+            f,
+            fieldnames=["item_id", "version_id", "currency_id", "purchase_price", "sell_price"],
+        )
         writer.writeheader()
         for r in rows:
             writer.writerow(
@@ -475,10 +435,11 @@ def write_prices(path: Path, records: Iterable[Dict[str, Optional[int]]], sort_r
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Sync item_prices.csv by version_id from Bulbapedia.")
-    parser.add_argument("--items-csv", type=Path, default=Path("items.csv"))
-    parser.add_argument("--prices-csv", type=Path, default=Path("item_prices.csv"))
-    parser.add_argument("--missing-csv", type=Path, default=Path("missing_items.csv"))
+    parser = argparse.ArgumentParser(description="Sync item_prices.csv from Bulbapedia raw wikitext.")
+    parser.add_argument("--csv-dir", type=Path, default=None)
+    parser.add_argument("--items-csv", type=Path, default=None)
+    parser.add_argument("--prices-csv", type=Path, default=None)
+    parser.add_argument("--missing-csv", type=Path, default=None)
     parser.add_argument("--start-id", type=int, default=1)
     parser.add_argument("--delay", type=float, default=1.0)
     parser.add_argument("--currency-id", type=int, default=1)
@@ -490,81 +451,77 @@ def main() -> int:
     parser.add_argument("--no-backup", action="store_true")
     args = parser.parse_args()
 
-    if args.prices_csv.exists() and args.prices_csv.stat().st_size > 0 and not args.no_backup:
-        backup_path = args.prices_csv.with_suffix(args.prices_csv.suffix + ".bak")
-        shutil.copy2(args.prices_csv, backup_path)
-        log(f"[backup] Saved {backup_path}")
+    csv_dir = args.csv_dir or (DEFAULT_CSV_DIR if DEFAULT_CSV_DIR.exists() else Path("."))
+    items_csv = args.items_csv or (csv_dir / "items.csv")
+    prices_csv = args.prices_csv or (csv_dir / "item_prices.csv")
+    missing_csv = args.missing_csv or (csv_dir / "missing_items.csv")
 
-    price_map = load_prices(args.prices_csv)
-    log(f"[init] Loaded {len(price_map)} existing rows from {args.prices_csv}")
+    valid_versions, tm_numbers = load_csv_context(csv_dir)
+    allowed_versions = valid_versions or None
+
+    if prices_csv.exists() and prices_csv.stat().st_size > 0 and not args.no_backup:
+        shutil.copy2(prices_csv, prices_csv.with_suffix(prices_csv.suffix + ".bak"))
+
+    price_map = load_prices(prices_csv)
     missing_rows: List[Dict[str, str]] = []
 
-    with args.items_csv.open("r", newline="", encoding="utf-8") as f:
-        items = [row for row in csv.DictReader(f) if int(row["id"]) >= args.start_id]
-
-    total = len(items)
-    log(
-        f"[init] Processing {total} items starting at id={args.start_id} "
-        f"(transport={args.transport}, delay={args.delay}s, sort={args.sort})"
-    )
+    with items_csv.open("r", newline="", encoding="utf-8") as f:
+        items = [r for r in csv.DictReader(f) if int(r["id"]) >= args.start_id]
 
     session = requests.Session()
-    cf_token, cf_source = load_cf_clearance(args.cf_cookie_file, args.cf_clearance)
+    cf_token = load_cf_clearance(args.cf_cookie_file, args.cf_clearance)
     if cf_token:
         session.cookies.set("cf_clearance", cf_token, domain="bulbapedia.bulbagarden.net")
-        log(f"[init] Attached cf_clearance cookie from {cf_source}")
-    else:
-        log(f"[init] No cf_clearance cookie found ({args.cf_cookie_file} missing or empty)")
 
-    inserted_total = 0
-    updated_total = 0
-
+    total = len(items)
     for idx, item in enumerate(items, start=1):
         item_id = int(item["id"])
         identifier = item["identifier"].strip()
+        is_tm = TM_RE.match(identifier) is not None
 
-        html: Optional[str] = None
+        raw_text: Optional[str] = None
         status: Optional[int] = None
         cf_blocked = False
         url = ""
-        for candidate in candidate_wiki_titles(identifier):
-            url = f"{BULBAPEDIA_BASE}{quote(candidate)}"
+        for title in candidate_titles(identifier, tm_numbers.get(item_id)):
+            url = f"{BULBAPEDIA_BASE}{quote(title)}?action=raw"
             log(f"[{idx}/{total}] id={item_id} ({identifier}) -> GET {url}")
-            html, status, cf_blocked = fetch_with_retry(
-                session, url, cf_token=cf_token, transport=args.transport
-            )
-            if cf_blocked:
-                log(f"    [cf-block] Cloudflare challenge on id={item_id} ({identifier}) status={status} url={url}")
-                break
-            if html:
+            raw_text, status, cf_blocked = fetch_raw(session, url, cf_token, args.transport)
+            if cf_blocked or raw_text:
                 break
 
         if cf_blocked:
             missing_rows.append(
-                {
-                    "id": str(item_id),
-                    "identifier": identifier,
-                    "url": url,
-                    "reason": "cloudflare_challenge",
-                }
+                {"id": str(item_id), "identifier": identifier, "url": url, "reason": "cloudflare_challenge"}
             )
-            if idx < total:
-                time.sleep(args.delay)
+            time.sleep(args.delay)
             continue
 
-        parsed = parse_bulbapedia_prices(html, item_id, args.currency_id) if html else []
-
-        has_la = any(r["version_id"] == 39 for r in parsed)
-        if not has_la and identifier in HISUIAN_BALL_FALLBACKS:
-            hisuian_url = f"{BULBAPEDIA_BASE}{quote(HISUIAN_BALL_FALLBACKS[identifier])}"
-            log(f"    [hisuian] checking {hisuian_url} for version_id=39")
-            h_html, h_status, h_cf = fetch_with_retry(
-                session, hisuian_url, cf_token=cf_token, transport=args.transport
+        parsed = (
+            parse_wikitext_prices(
+                raw_text,
+                item_id,
+                args.currency_id,
+                is_tm=is_tm,
+                allowed_versions=allowed_versions,
             )
-            if h_cf:
-                log(f"    [cf-block] Cloudflare challenge on Hisuian fallback status={h_status} url={hisuian_url}")
-            elif h_html:
-                parsed.extend(parse_bulbapedia_prices(h_html, item_id, args.currency_id, allowed_version_ids={39}))
+            if raw_text
+            else []
+        )
+
+        if not any(r["version_id"] == 39 for r in parsed) and identifier in HISUIAN_BALL_FALLBACKS:
+            h_url = f"{BULBAPEDIA_BASE}{quote(HISUIAN_BALL_FALLBACKS[identifier])}?action=raw"
+            h_text, _, _ = fetch_raw(session, h_url, cf_token, args.transport)
+            if h_text:
+                parsed.extend(
+                    parse_wikitext_prices(
+                        h_text,
+                        item_id,
+                        args.currency_id,
+                        is_tm=False,
+                        allowed_versions={39},
+                    )
+                )
 
         if not parsed:
             missing_rows.append(
@@ -575,12 +532,20 @@ def main() -> int:
                     "reason": f"no_prices_or_http_{status}",
                 }
             )
-            log(f"    [miss] status={status} | no price rows parsed (missing={len(missing_rows)})")
+            sample = ""
+            if raw_text:
+                sample = next(
+                    (
+                        ln.strip()
+                        for ln in raw_text.splitlines()
+                        if "price" in ln.lower() or "pdollar" in ln.lower() or "itemprice" in ln.lower()
+                    ),
+                    "",
+                )
+            log(f"    [miss] status={status} len={len(raw_text) if raw_text else 0} sample={sample[:120]!r}")
         else:
-            sorted_parsed = sorted(parsed, key=row_sort_key)
-            inserted = 0
-            updated = 0
-            for row in sorted_parsed:
+            inserted = updated = 0
+            for row in sorted(parsed, key=row_sort_key):
                 key = (row["item_id"], row["version_id"], row["currency_id"])
                 existing = price_map.get(key)
                 if existing is None:
@@ -596,27 +561,18 @@ def main() -> int:
                         changed = True
                     if changed:
                         updated += 1
-            inserted_total += inserted
-            updated_total += updated
-            log(
-                f"    [ok] status={status} | parsed={len(sorted_parsed)} sorted_insert "
-                f"(+{inserted} new, ~{updated} filled, total_rows={len(price_map)})"
-            )
+            log(f"    [ok] parsed={len(parsed)} (+{inserted} new, ~{updated} filled)")
 
-        write_prices(args.prices_csv, price_map.values(), sort_rows=args.sort)
-
+        write_prices(prices_csv, price_map.values(), sort_rows=args.sort)
         if idx < total:
             time.sleep(args.delay)
 
-    with args.missing_csv.open("w", newline="", encoding="utf-8") as f:
+    with missing_csv.open("w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=["id", "identifier", "url", "reason"])
         writer.writeheader()
         writer.writerows(missing_rows)
 
-    log(
-        f"[done] Wrote {len(price_map)} rows to {args.prices_csv} "
-        f"(+{inserted_total} inserted, ~{updated_total} filled) | Missing: {len(missing_rows)} -> {args.missing_csv}"
-    )
+    log(f"[done] rows={len(price_map)} missing={len(missing_rows)}")
     return 0
 
 

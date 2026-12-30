@@ -2221,7 +2221,7 @@ class ItemGameIndexSerializer(serializers.ModelSerializer[ItemGameIndex]):
 
 class ItemPriceSerializer(serializers.ModelSerializer[ItemPrice]):
     currency = CurrencySummarySerializer(help_text="The currency used for this price.")
-    version_group = VersionGroupSummarySerializer(help_text="The version group to which this price applies.")
+    version = VersionSummarySerializer(help_text="The version to which this price applies.")
 
     class Meta:
         model = ItemPrice
@@ -2229,11 +2229,11 @@ class ItemPriceSerializer(serializers.ModelSerializer[ItemPrice]):
             "purchase_price",
             "sell_price",
             "currency",
-            "version_group",
+            "version",
         )
         extra_kwargs: ClassVar[dict[str, dict[str, str]]] = format_help_text(
-            purchase_price="The purchase price in this currency and version group, or null if unavailable.",
-            sell_price="The sell price in this currency and version group, or null if unavailable.",
+            purchase_price="The purchase price in this currency and version, or null if unavailable.",
+            sell_price="The sell price in this currency and version, or null if unavailable.",
         )
 
 
